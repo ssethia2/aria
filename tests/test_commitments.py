@@ -120,20 +120,20 @@ class TestStore(TempDBMixin, unittest.TestCase):
         self.assertIn("next 2026-06", line)                   # shows a future occurrence
 
     def test_has_open_reply_owed_dedupes_thread(self):
-        cm.add("Reply to Marta: Project Tern", kind="reply_owed", who="Marta", due_date="2026-06-13")
-        self.assertTrue(cm.has_open_reply_owed("Marta", "Re: Project Tern"))      # Re: variant
-        self.assertTrue(cm.has_open_reply_owed("marta", "project x"))          # case-insensitive
-        self.assertFalse(cm.has_open_reply_owed("Marta", "Different topic"))
-        self.assertFalse(cm.has_open_reply_owed("Bob", "Project Tern"))           # different person
+        cm.add("Reply to Kim: Launch plan", kind="reply_owed", who="Kim", due_date="2026-06-13")
+        self.assertTrue(cm.has_open_reply_owed("Kim", "Re: Launch plan"))      # Re: variant
+        self.assertTrue(cm.has_open_reply_owed("kim", "launch plan"))          # case-insensitive
+        self.assertFalse(cm.has_open_reply_owed("Kim", "Different topic"))
+        self.assertFalse(cm.has_open_reply_owed("Bob", "Launch plan"))           # different person
 
     def test_resolve_replied_completes_answered_threads(self):
-        a = cm.add("Reply to Marta: Project Tern", kind="reply_owed", who="Marta", due_date="2026-06-13")
+        a = cm.add("Reply to Kim: Launch plan", kind="reply_owed", who="Kim", due_date="2026-06-13")
         cm.add("Reply to Bob: Lunch?", kind="reply_owed", who="Bob", due_date="2026-06-13")
-        # checker says the user replied only to the Marta thread
-        resolved = cm.resolve_replied(lambda subj, since: "Project Tern" in subj)
-        self.assertEqual(resolved, ["Reply to Marta: Project Tern"])
+        # checker says the user replied only to the Kim thread
+        resolved = cm.resolve_replied(lambda subj, since: "Launch plan" in subj)
+        self.assertEqual(resolved, ["Reply to Kim: Launch plan"])
         open_descs = [c['description'] for c in cm.get_open_commitments()]
-        self.assertNotIn("Reply to Marta: Project Tern", open_descs)
+        self.assertNotIn("Reply to Kim: Launch plan", open_descs)
         self.assertIn("Reply to Bob: Lunch?", open_descs)
 
     def test_drop_removes_from_open(self):
