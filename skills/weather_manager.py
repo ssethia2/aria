@@ -1,9 +1,14 @@
 """Weather connector — Open-Meteo (free, keyless).
 
 Location resolution: profile.json 'location' (a city name, geocoded once per
-call) with IP-geolocation fallback, so it works before the user ever sets a
-location. Powers the get_weather tool and the morning briefing's lead line.
+call), then IP geolocation, then the city the machine's time zone is named for,
+taking the first whose time zone keeps the machine's clock (a VPN moves the IP,
+never the clock). Powers the get_weather tool and the morning briefing's lead line.
 """
+import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import requests
 from langchain_core.tools import tool
 
@@ -24,17 +29,54 @@ def _describe(code) -> str:
     return _WMO.get(code, "mixed conditions")
 
 
+def _local_zone() -> str:
+    """This machine's IANA time zone ('Asia/Tokyo'), or '' if it can't tell."""
+    tz = os.environ.get('TZ', '').lstrip(':')
+    if '/' in tz:
+        return tz
+    path = os.path.realpath('/etc/localtime')
+    return path.split('zoneinfo/', 1)[1] if 'zoneinfo/' in path else ''
+
+
+def _keeps_local_time(zone: str) -> bool:
+    """Whether a place keeps this machine's clock right now. The machine's zone follows him
+    (it is set from where he is) and a VPN never moves it; an IP lookup through a VPN does:
+    abroad, a VPN's exit put the weather on another continent. A place an ocean away from
+    his clock is not where he is. Unknown zones are trusted."""
+    try:
+        return (datetime.now(ZoneInfo(zone)).utcoffset()
+                == datetime.now().astimezone().utcoffset()) if zone else True
+    except Exception:
+        return True
+
+
+def _geocode(name: str):
+    r = requests.get('https://geocoding-api.open-meteo.com/v1/search',
+                     params={'name': name, 'count': 1}, timeout=10).json()
+    return (r.get('results') or [None])[0]
+
+
 def _resolve_location():
-    """(lat, lon, place): profile 'location' city if set, else IP geolocation."""
+    """(lat, lon, place), the first that keeps his clock: the city he said he is in
+    (profile 'location'), then where his connection appears to be, then the city his time
+    zone is named for. A saved city he has since left is passed over by the same check."""
     city = (load_profile() or {}).get('location')
     if city:
-        r = requests.get('https://geocoding-api.open-meteo.com/v1/search',
-                         params={'name': city, 'count': 1}, timeout=10).json()
-        if r.get('results'):
-            g = r['results'][0]
+        g = _geocode(city)
+        if g and _keeps_local_time(g.get('timezone', '')):
             return g['latitude'], g['longitude'], g['name']
-    r = requests.get('http://ip-api.com/json', timeout=10).json()
-    return r['lat'], r['lon'], r.get('city', 'your area')
+    try:
+        r = requests.get('http://ip-api.com/json', timeout=10).json()
+        if r.get('lat') is not None and _keeps_local_time(r.get('timezone', '')):
+            return r['lat'], r['lon'], r.get('city', 'your area')
+    except Exception as e:
+        print(f"[weather] IP location failed: {e}")
+    zone = _local_zone()
+    g = _geocode(zone.rsplit('/', 1)[-1].replace('_', ' ')) if zone else None
+    if g:
+        return (g['latitude'], g['longitude'],
+                f"{g['name']} (going by your time zone; tell me your city for a closer forecast)")
+    raise RuntimeError("no location fits his time zone")
 
 
 def fetch_weather_lines(days: int = 1):

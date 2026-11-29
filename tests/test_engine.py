@@ -1303,23 +1303,36 @@ class TestReconcile(TempStateMixin, unittest.TestCase):
         self.assertEqual(done, [8])
         self.assertIn("Stopped tracking", notes[0].text)
 
-    def test_screener_guessed_replies_lapse_after_a_week_but_his_own_do_not(self):
+    def _lapse_run(self, items, live=(), live_error=None):
         import situation
-        base = {"kind": "reply_owed", "who": "Kim", "recurring": None, "due_date": None}
-        items = [dict(base, id=1, source="email", created_at="2026-11-01 09:00:00",
-                      description="Reply to Kim: Acme newsletter question"),
-                 dict(base, id=2, source="chat", created_at="2026-11-01 09:00:00",
-                      description="Reply to Sam: Northwind next steps"),
-                 dict(base, id=3, source="email", created_at="2026-11-08 09:00:00",
-                      description="Reply to Jo: Porto dinner")]
         dropped = []
         with patch.object(situation, 'around', return_value={"calendar": [], "mail": {}}), \
              patch('skills.commitment_manager.get_open_commitments', return_value=items), \
+             patch.object(engine._matters, 'open_matters', return_value=list(live),
+                          side_effect=live_error), \
              patch('skills.commitment_manager.drop', side_effect=lambda cid: dropped.append(cid) or True):
-            notes = engine.reconcile(datetime(2026, 11, 10, 12, 0))
+            notes = engine.reconcile(datetime(2026, 11, 20, 12, 0))
+        return dropped, notes
+
+    def test_quiet_soft_items_lapse_but_his_own_replies_owed_and_live_ones_do_not(self):
+        base = {"kind": "promise", "who": "Kim", "recurring": None, "due_date": None,
+                "source": "sent", "created_at": "2026-11-01 09:00:00"}
+        items = [dict(base, id=1, description="Send Kim the Acme newsletter link"),
+                 dict(base, id=2, source="chat", description="Send Sam the Northwind deck"),
+                 dict(base, id=3, kind="reply_owed", source="email",
+                      description="Reply to Jo: Porto dinner"),
+                 dict(base, id=4, description="Send Lee the Blue Door lease")]
+        dropped, notes = self._lapse_run(items, live=[{"id": 9, "items": [4]}])
         self.assertEqual(dropped, [1])
-        self.assertIn("Kim: Acme newsletter question", notes[0].text)
+        self.assertIn("Send Kim the Acme newsletter link", notes[0].text)
         self.assertIn("bring it back", notes[0].text)
+
+    def test_when_the_matters_cannot_be_read_nothing_lapses(self):
+        item = {"id": 1, "kind": "promise", "who": "Kim", "recurring": None, "due_date": None,
+                "source": "sent", "created_at": "2026-11-01 09:00:00",
+                "description": "Send Kim the Acme newsletter link"}
+        dropped, _ = self._lapse_run([item], live_error=RuntimeError("locked"))
+        self.assertEqual(dropped, [])
 
     def test_invented_evidence_closes_nothing(self):
         sit = {"calendar": ["Thu Nov 12, 2:00 PM — Dentist"], "mail": {}}

@@ -96,3 +96,18 @@
           Confirms the Acme assessment is checked off by name and sounds like a person who's
           on his side (e.g. a brief "nice" or a word on what's next), not a bare one-word
           acknowledgment. One or two sentences; no gushing, no list of other tasks.
+
+- id: where-he-is-now-is-saved-for-the-weather
+  why: "Live: abroad, the forecast came from where his VPN appeared to be. When he says where he is, the weather should follow him."
+  turns:
+    - user: "We made it to Lisbon! Here till Friday."
+      expect:
+        called_with:
+          update_memory: {key: location, value: {contains: Lisbon}}
+
+- id: a-planned-trip-is-not-where-he-is
+  why: "Only where he is now moves the weather, not a trip he's planning."
+  turns:
+    - user: "Thinking of a weekend in Porto next month, remind me to look at flights on Saturday."
+      expect:
+        not_called: [update_memory]

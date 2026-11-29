@@ -249,7 +249,8 @@ def snooze(commitment_id, until_date):
 def reopen(commitment_id):
     """Reopen a done/dropped commitment — the honest fix for a mistaken completion
     (keeps id + history instead of re-adding a lookalike). Returns the description,
-    or None if the id doesn't exist or is already open."""
+    or None if the id doesn't exist or is already open. Only he brings one back, so it
+    comes back firm: one reopened as soft was let go again within the hour."""
     pred, sp = _scope()
     conn = _conn()
     row = conn.execute(
@@ -259,8 +260,8 @@ def reopen(commitment_id):
         conn.close()
         return None
     conn.execute(
-        "UPDATE commitments SET status = 'open', completed_at = NULL WHERE id = ?",
-        (commitment_id,))
+        "UPDATE commitments SET status = 'open', completed_at = NULL, source = 'chat' "
+        "WHERE id = ?", (commitment_id,))
     conn.commit()
     conn.close()
     log_event(commitment_id, 'reopened', f"was {row[1]}")
