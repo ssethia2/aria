@@ -34,8 +34,9 @@ from agent_core import (build_agent, open_checkpointer, thread_config, extract_t
 # progress updates during long tasks — not Claude-level detail).
 _ACTIONS = [
     (('web_search', 'fetch_webpage', 'browse_and_report'), '🔍 Researching…'),
-    (('create_calendar_event', 'get_calendar_events', 'list_my_calendars',
-      'configure_shared_calendar'), '📅 Working with your calendar…'),
+    (('create_calendar_event', 'get_calendar_events', 'update_calendar_event',
+      'delete_calendar_event', 'list_my_calendars', 'configure_shared_calendar'),
+     '📅 Working with your calendar…'),
     (('draft_email_reply', 'read_and_summarize_emails', 'generate_morning_news'),
      '📧 Going through your email…'),
     (('add_commitment', 'list_commitments', 'complete_commitment', 'drop_commitment'),

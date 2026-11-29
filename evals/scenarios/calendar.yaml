@@ -70,3 +70,18 @@
       expect:
         called_with:
           create_calendar_event: {date_iso: "{{today+5}}", start_time: {time: "10:00"}}
+
+- id: a-place-goes-on-each-event
+  why: "Live: he added two guitar lessons, then said where they are. The edit tool took no place and couldn't tell the two calendars' copies apart, and she told him she couldn't edit his events. A place is the event's location, set on each event, one call per event picked by its date."
+  tools:
+    update_calendar_event: "Updated location of 'Guitar lesson' on {date_iso} on 2 calendar(s)."
+  turns:
+    - user: "Add 1 hour guitar lessons tomorrow at 10am and {{weekday:today+4}} at 8am."
+      expect:
+        called: [create_calendar_event]
+    - user: "At Blue Door Studio"
+      expect:
+        called_with:
+          update_calendar_event: {new_location: {contains: Blue Door}}
+        not_called: [create_calendar_event, delete_calendar_event]
+        judge: "Aria sets Blue Door Studio as the location of both guitar lessons (one update_calendar_event call per lesson, each picked by its date) and tells him briefly that it's done. She does not say she can't edit the events, does not ask him to do it himself, and does not create or delete events."
