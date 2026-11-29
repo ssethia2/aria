@@ -74,11 +74,19 @@ class TestLapse(unittest.TestCase):
         return dict(base, **kw)
 
     def test_soft_items_lapse_on_their_own_allowance(self):
-        self.assertTrue(engine._has_lapsed(self.item(), NOW))                       # 15 days, 14 allowed
-        self.assertFalse(engine._has_lapsed(self.item(created_at="2026-11-05 09:00:00"), NOW))
-        self.assertTrue(engine._has_lapsed(self.item(kind="reply_owed", source="email",
-                                                     created_at="2026-11-08 09:00:00"), NOW))
-        self.assertTrue(engine._has_lapsed(self.item(kind="waiting_on"), NOW))
+        self.assertTrue(engine._has_lapsed(self.item(), NOW, []))                   # 15 days, 14 allowed
+        self.assertFalse(engine._has_lapsed(self.item(created_at="2026-11-05 09:00:00"), NOW, []))
+        self.assertTrue(engine._has_lapsed(self.item(kind="waiting_on"), NOW, []))
+
+    def test_a_reply_he_owes_never_lapses_on_quiet(self):
+        # Live: a recruiter's availability request was let go after a week of quiet.
+        owed = self.item(kind="reply_owed", source="email", created_at="2026-10-01 09:00:00")
+        self.assertFalse(engine._has_lapsed(owed, NOW, []))
+
+    def test_what_an_open_matter_holds_never_lapses(self):
+        live = [{"id": 4, "items": [1], "title": "Northwind application"}]
+        self.assertFalse(engine._has_lapsed(self.item(), NOW, live))
+        self.assertTrue(engine._has_lapsed(self.item(), NOW, [dict(live[0], items=[2])]))
 
     def test_a_dated_item_is_counted_from_its_date(self):
         dated = self.item(kind="deadline", source="email", due_date="2026-11-12")

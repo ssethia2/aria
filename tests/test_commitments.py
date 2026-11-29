@@ -210,6 +210,14 @@ class TestV2EventsAndTools(TempDBMixin, unittest.TestCase):
         self.assertEqual([e["event"] for e in cm.events_for(cid)],
                          ["created", "completed", "reopened"])
 
+    def test_a_let_go_item_he_brings_back_is_firm(self):
+        # Live: reopened as soft, it was let go again within the hour.
+        cid = cm.add("Reply to Northwind: availability request", kind="reply_owed",
+                     source="email")
+        cm.drop(cid)
+        cm.reopen(cid)
+        self.assertFalse(cm.is_soft(cm.get_open_commitments()[0]))
+
     def test_reopen_refuses_open_or_missing(self):
         cid = cm.add("still open")
         self.assertIsNone(cm.reopen(cid))      # open → nothing to reopen

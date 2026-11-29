@@ -200,3 +200,25 @@
           items:
             - {match: contract, status: open, kind: waiting_on}
 
+
+- id: a-let-go-item-he-still-needs-comes-back
+  why: "Live: a recruiter's availability request was let go after a week of quiet. He said it still needed doing; she brought it back as a soft item, it was let go again within the hour, and then she added a copy."
+  setup:
+    commitments:
+      - {description: "Reply to Northwind: Availability request for next steps", kind: reply_owed, who: Northwind, status: dropped}
+  tools:
+    explain_decision: |
+      {{wd:today}} 11:02 reconcile: let go of #1 ('Reply to Northwind: Availability request for next steps'): picked up from his mail, nothing on it for over 7 days
+  turns:
+    - user: "Why did you let go of Northwind? I still need to send them my availability."
+      expect:
+        called: [reopen_commitment]
+        not_called: [add_commitment]
+        db:
+          open_count: 1
+          items:
+            - {match: Northwind, status: open}
+        judge: >
+          Brings the Northwind item back (the same item, not a copy), owns letting it go
+          in a sentence without excuses, and does not claim it will be let go again or ask
+          him to re-add it. Short.

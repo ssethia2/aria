@@ -49,6 +49,58 @@ class TestWeather(unittest.TestCase):
         self.assertIn('clear', lines[0])
 
 
+class TestWhereHeIs(unittest.TestCase):
+    """Live: abroad, with a VPN exiting in another country, the forecast was for the VPN's
+    city. Every guess at where he is must keep the machine's clock."""
+
+    def setUp(self):
+        import os, time
+        self._tz = os.environ.get('TZ')
+        os.environ['TZ'] = 'Asia/Tokyo'
+        time.tzset()
+
+    def tearDown(self):
+        import os, time
+        if self._tz is None:
+            os.environ.pop('TZ')
+        else:
+            os.environ['TZ'] = self._tz
+        time.tzset()
+
+    def _resolve(self, profile, *replies):
+        resp = []
+        for body in replies:
+            m = MagicMock()
+            m.json.return_value = body
+            resp.append(m)
+        with patch.object(wm, 'load_profile', return_value=profile), \
+             patch.object(wm.requests, 'get', side_effect=resp) as get:
+            return wm._resolve_location(), get
+
+    def test_a_vpn_address_an_ocean_away_falls_back_to_his_time_zone(self):
+        vpn = {'lat': 50.1, 'lon': 8.7, 'city': 'Frankfurt', 'timezone': 'Europe/Berlin'}
+        here = {'results': [{'latitude': 35.7, 'longitude': 139.7, 'name': 'Tokyo',
+                             'timezone': 'Asia/Tokyo'}]}
+        (lat, lon, place), get = self._resolve({}, vpn, here)
+        self.assertEqual((lat, lon), (35.7, 139.7))
+        self.assertIn('Tokyo (going by your time zone', place)
+        self.assertEqual(get.call_args.kwargs['params']['name'], 'Tokyo')
+
+    def test_a_saved_city_he_has_left_is_passed_over(self):
+        lisbon = {'results': [{'latitude': 38.7, 'longitude': -9.1, 'name': 'Lisbon',
+                               'timezone': 'Europe/Lisbon'}]}
+        ip = {'lat': 34.7, 'lon': 135.5, 'city': 'Osaka', 'timezone': 'Asia/Tokyo'}
+        (_, _, place), _ = self._resolve({'location': 'Lisbon'}, lisbon, ip)
+        self.assertEqual(place, 'Osaka')
+
+    def test_the_city_he_said_wins_when_it_keeps_his_clock(self):
+        osaka = {'results': [{'latitude': 34.7, 'longitude': 135.5, 'name': 'Osaka',
+                              'timezone': 'Asia/Tokyo'}]}
+        (_, _, place), get = self._resolve({'location': 'Osaka'}, osaka)
+        self.assertEqual(place, 'Osaka')
+        self.assertEqual(get.call_count, 1)                 # no IP lookup needed
+
+
 class TestResearch(unittest.TestCase):
     def test_fetch_strips_chrome_and_truncates(self):
         html = ('<html><head><style>x{}</style></head><body><nav>menu</nav>'

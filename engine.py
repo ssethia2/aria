@@ -1182,8 +1182,6 @@ Return [] if none."""
 _BOOKING = re.compile(r"\b(schedule|book|set up|arrange|find a time|pick a time|rsvp)\b", re.I)
 
 
-REPLY_LAPSES_DAYS = int(os.getenv("ARIA_REPLY_LAPSES_DAYS", "7"))
-
 
 def _fits_only(commitment: dict, proof: dict, open_items: dict) -> bool:
     """The evidence shares at least two telling words with this item and more than with
@@ -1198,19 +1196,24 @@ def _fits_only(commitment: dict, proof: dict, open_items: dict) -> bool:
     return mine >= 2 and all(mine > n for cid, n in score.items() if cid != commitment['id'])
 
 
-SOFT_LAPSE_DAYS = {'reply_owed': REPLY_LAPSES_DAYS, 'deadline': 7, 'promise': 14,
-                   'waiting_on': 14}
+# A reply he owes never lapses: quiet is the sign it is still owed, not that it went away
+# (a recruiter's availability request was let go twice for a week of quiet).
+SOFT_LAPSE_DAYS = {'deadline': 7, 'promise': 14, 'waiting_on': 14}
 
 
 def lapse_days(c: dict) -> int:
     return SOFT_LAPSE_DAYS.get(c['kind'], 14)
 
 
-def _has_lapsed(c: dict, now: datetime) -> bool:
+def _has_lapsed(c: dict, now: datetime, live: list = None) -> bool:
     """A soft item (one she read off his mail, not one he asked for) with nothing on it for
-    its allowance: counted from when it was tracked, or from its date if that is later."""
+    its allowance, counted from when it was tracked or from its date if that is later, and
+    that nothing in motion holds: an item an open matter holds stays until it is done or he
+    lets it go. `live` is the open matters (read here when not given)."""
     from skills.commitment_manager import is_soft
     if not is_soft(c) or c['kind'] not in SOFT_LAPSE_DAYS:
+        return False
+    if _matters.matter_of(c['id'], live):
         return False
     try:
         start = datetime.fromisoformat((c.get('created_at') or '')[:19])
@@ -1246,11 +1249,17 @@ def reconcile(now: datetime = None) -> list:
                     f"payment request isn't answered by email. If that's wrong, say so and "
                     f"I'll reopen it."))
     # What she picked up from his mail on her own is soft: if nothing has happened in a
-    # week or two it isn't going to, and carrying it forever is the nagging he asked not
-    # to get. Anything he asked her to track never lapses.
+    # week or two and nothing in motion holds it, it isn't going to, and carrying it
+    # forever is the nagging he asked not to get. Anything he asked her to track, a reply
+    # he owes, and anything an open matter holds never lapse.
+    try:
+        live = _matters.open_matters()
+    except Exception as e:          # can't see what is in motion: let nothing go this tick
+        print(f"[engine] reconcile: matters unavailable ({e}); nothing lapses")
+        live = None
     lapsed = []
-    for c in list(items):
-        if _has_lapsed(c, now):
+    for c in list(items) if live is not None else []:
+        if _has_lapsed(c, now, live):
             items.remove(c)
             if commitment_manager.drop(c['id']):
                 lapsed.append(c['description'].removeprefix("Reply to ")[:70])
