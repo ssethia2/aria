@@ -95,6 +95,15 @@ class TestStandingRule(TempConfigMixin, unittest.TestCase):
         self.assertEqual(allday['start'], {'date': '2026-06-14'})
         self.assertEqual(allday['end'], {'date': '2026-06-15'})
 
+    def test_location_lands_on_both_copies(self):
+        gc._save_config({'shared_calendar_id': 'gf123'})
+        service = _service()
+        with patch.object(gc, 'get_calendar_service', return_value=service):
+            gc.create_calendar_event.invoke({'title': 'Guitar lesson', 'date_iso': '2026-06-14',
+                                             'start_time': '10:00', 'location': 'Blue Door Studio'})
+        bodies = [c.kwargs['body'] for c in service.events.return_value.insert.call_args_list]
+        self.assertEqual([b.get('location') for b in bodies], ['Blue Door Studio'] * 2)
+
     def test_default_duration_is_one_hour(self):
         body = gc._event_body('X', '2026-06-14', '19:00')
         self.assertIn('2026-06-14T20:00', body['end']['dateTime'])
@@ -141,6 +150,25 @@ class TestFetchDedupe(TempConfigMixin, unittest.TestCase):
             lines = gc.fetch_events(days=1)
         self.assertEqual(len(lines), 1)      # appears on both calendars, listed once
         self.assertIn('Dinner', lines[0])
+
+    def test_copies_written_in_each_calendars_own_zone_collapse_and_are_not_hers(self):
+        # Live: his two calendars are set to different time zones, so one lesson came back
+        # as two lines, the second tagged as shared-only.
+        gc._save_config({'shared_calendar_id': 'gf123'})
+        service = MagicMock()
+
+        def list_events(calendarId=None, **kw):
+            when = ('2026-06-15T17:00:00+09:00' if calendarId == 'primary'
+                    else '2026-06-15T04:00:00-04:00')
+            m = MagicMock()
+            m.execute.return_value = {'items': [{'summary': 'Guitar lesson',
+                                                 'start': {'dateTime': when}}]}
+            return m
+        service.events.return_value.list.side_effect = list_events
+        with patch.object(gc, 'get_calendar_service', return_value=service):
+            lines = gc.fetch_events(days=1)
+        self.assertEqual(len(lines), 1)
+        self.assertNotIn('[shared only]', lines[0])
 
     def test_no_service_returns_none(self):
         with patch.object(gc, 'get_calendar_service', return_value=None):

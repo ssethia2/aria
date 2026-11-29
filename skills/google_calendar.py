@@ -16,7 +16,7 @@ pulling this change. The shared calendar's id lives in calendar_config.json
 """
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from google.oauth2.credentials import Credentials
@@ -60,11 +60,32 @@ def get_calendar_service():
         return None
 
 
-def _event_body(title, date_iso, start_time=None, end_time=None, description=None):
+def _start_at(start: dict) -> datetime:
+    """When an event starts, as an aware moment (an all-day one at his local midnight)."""
+    if 'dateTime' in start:
+        return datetime.fromisoformat(start['dateTime'])
+    return datetime.fromisoformat(start.get('date') or '1970-01-01').astimezone()
+
+
+def _start_key(start: dict) -> str:
+    """An event's start as a value every copy of it shares. Google writes a timed start in
+    the time zone of the calendar it was read from, so with one calendar set to Tokyo and
+    the other to New York, the two copies of one event read 18:00+09:00 and 04:00-05:00.
+    Compare the moment, never the text: the text made every copy look like a different
+    event."""
+    if 'dateTime' in start:
+        return _start_at(start).astimezone(timezone.utc).isoformat()
+    return start.get('date', '')
+
+
+def _event_body(title, date_iso, start_time=None, end_time=None, description=None,
+                location=None):
     """Build the event payload; timed events carry the machine's local timezone."""
     body = {'summary': title}
     if description:
         body['description'] = description
+    if location:
+        body['location'] = location
     if start_time:
         start_dt = datetime.fromisoformat(f"{date_iso}T{start_time}:00")
         if end_time:
@@ -178,6 +199,7 @@ def _past_date_refusal(date_iso: str, verb: str):
 @tool
 def create_calendar_event(title: str, date_iso: str, start_time: str = None,
                           end_time: str = None, description: str = None,
+                          location: str = None,
                           calendars: str = 'both', allow_past: bool = False) -> str:
     """Create an event on the user's calendar(s). Use this for appointments/events
     with a date — commitments/promises belong in add_commitment instead.
@@ -187,7 +209,8 @@ def create_calendar_event(title: str, date_iso: str, start_time: str = None,
         date_iso: Event date YYYY-MM-DD (compute from words like "Saturday").
         start_time: HH:MM 24h. Omit for an all-day event.
         end_time: HH:MM 24h. Defaults to one hour after start.
-        description: Optional details/location.
+        description: Optional details.
+        location: Where it is (a place name or address), when he says.
         calendars: 'both' (DEFAULT — follow the user's standing instruction: personal
             + shared-in-yellow), 'personal_only', or 'shared_only'. Deviate from
             'both' ONLY when the user explicitly asks (e.g. "just my personal").
@@ -212,7 +235,7 @@ def create_calendar_event(title: str, date_iso: str, start_time: str = None,
     if not service:
         return "Calendar isn't connected yet — the Google token needs the calendar scopes (re-auth required)."
 
-    body = _event_body(title, date_iso, start_time, end_time, description)
+    body = _event_body(title, date_iso, start_time, end_time, description, location)
     cfg = _load_config()
     shared_id = cfg.get('shared_calendar_id')
     created, notes = [], []
@@ -273,63 +296,115 @@ def _search_events(service, query, date_iso=None, window_days=120):
             start = ev.get('start', {})
             out.append({'calendar_id': cal_id, 'event_id': ev['id'],
                         'summary': ev.get('summary', ''),
-                        'start': start.get('dateTime', start.get('date', ''))})
+                        'start': start.get('dateTime', start.get('date', '')),
+                        'key': _start_key(start), 'at': _start_at(start),
+                        'all_day': 'dateTime' not in start})
     return out
 
 
+def _at_time(matches, at_time):
+    """Only the events that start at `at_time` (HH:MM, his local time)."""
+    return [m for m in matches
+            if not m['all_day'] and m['at'].astimezone().strftime('%H:%M') == at_time]
+
+
 def _group_copies(matches):
-    """Group matches by (summary, start) — dual-write copies of one logical event."""
+    """Group matches by (summary, start moment) — dual-write copies of one logical event."""
     groups = {}
     for m in matches:
-        groups.setdefault((m['summary'].lower(), m['start'][:16]), []).append(m)
+        groups.setdefault((m['summary'].lower(), m['key']), []).append(m)
     return groups
 
 
+def _label(m) -> str:
+    if m['all_day']:
+        return m['at'].strftime('%a %b %-d') + " (all day)"
+    return m['at'].astimezone().strftime('%a %b %-d, %-I:%M %p')
+
+
+def _listing(groups) -> str:
+    return "\n".join(f"- {ms[0]['summary']} ({_label(ms[0])})"
+                     for ms in sorted(groups.values(), key=lambda ms: ms[0]['at']))
+
+
 def _ambiguous_msg(groups):
-    lines = [f"- {ms[0]['summary']} ({ms[0]['start']})" for ms in groups.values()]
-    return "Several events match — which one?\n" + "\n".join(lines)
+    return ("Several events match — which one? Call again with its date_iso, and at_time "
+            "(HH:MM) if two share a day.\n" + _listing(groups))
+
+
+def _find_one(service, query, date_iso=None, at_time=None):
+    """(copies of the one event matching, None) or (None, what to tell him)."""
+    matches = _search_events(service, query, date_iso)
+    if not matches:
+        return None, f"No event matching '{query}' found."
+    if at_time:
+        timed = _at_time(matches, at_time)
+        if not timed:
+            return None, (f"Nothing matching '{query}' starts at {at_time}. These do:\n"
+                          + _listing(_group_copies(matches)))
+        matches = timed
+    groups = _group_copies(matches)
+    if len(groups) > 1:
+        return None, _ambiguous_msg(groups)
+    return next(iter(groups.values())), None
 
 
 @tool
-def update_calendar_event(query: str, date_iso: str = None, new_title: str = None,
-                          new_date_iso: str = None, new_start_time: str = None,
-                          new_end_time: str = None, allow_past: bool = False) -> str:
+def update_calendar_event(query: str, date_iso: str = None, at_time: str = None,
+                          new_title: str = None, new_date_iso: str = None,
+                          new_start_time: str = None, new_end_time: str = None,
+                          new_location: str = None, new_description: str = None,
+                          allow_past: bool = False) -> str:
     """Edit an existing calendar event. Finds it by searching both calendars for `query`
-    (optionally narrowed by date_iso), then applies the change to EVERY copy (personal +
-    shared). Use to rename or reschedule. If several distinct events match, it lists them
-    so you can be specific.
+    (narrowed by date_iso and at_time when given), then applies the change to EVERY copy
+    (personal + shared) together. Use to rename, reschedule, or set where it is or its
+    notes. Several events matching the same words (two lessons on different days) are
+    edited one call each: pass date_iso to pick each one. If several still match, it lists
+    them with their times.
 
     Args:
         query: Text to find the event by (e.g. "dentist", "dinner with Priya").
-        date_iso: YYYY-MM-DD to narrow the search to one day (optional).
+        date_iso: YYYY-MM-DD the event is on now, to pick one (optional).
+        at_time: HH:MM 24h the event starts at now, his local time, to pick one when two
+            share a day (optional).
         new_title: New event title.
         new_date_iso / new_start_time / new_end_time: New date/time (HH:MM 24h). Omit
             start_time to make it all-day on the new date.
+        new_location: Where it is (e.g. "Blue Door Studio").
+        new_description: New notes for the event.
         allow_past: True only when the user explicitly wants to move it to a past date.
     """
-    if new_date_iso and not allow_past:
-        try:
+    try:
+        if at_time:
+            datetime.strptime(at_time, '%H:%M')
+        for t in (new_start_time, new_end_time):
+            if t:
+                datetime.strptime(t, '%H:%M')
+        if new_date_iso and not allow_past:
             refusal = _past_date_refusal(new_date_iso, "moved")
-        except ValueError as e:
-            return f"Error: bad date format ({e}). Use YYYY-MM-DD."
-        if refusal:
-            return refusal
+            if refusal:
+                return refusal
+    except ValueError as e:
+        return f"Error: bad date/time format ({e}). Use YYYY-MM-DD and HH:MM."
     service = get_calendar_service()
     if not service:
         return "Calendar isn't connected yet."
-    matches = _search_events(service, query, date_iso)
-    if not matches:
-        return f"No event matching '{query}' found."
-    groups = _group_copies(matches)
-    if len(groups) > 1:
-        return _ambiguous_msg(groups)
+    copies, why = _find_one(service, query, date_iso, at_time)
+    if why:
+        return why
 
-    copies = next(iter(groups.values()))
     body = {}
     if new_title:
         body['summary'] = new_title
+    if new_location is not None:
+        body['location'] = new_location
+    if new_description is not None:
+        body['description'] = new_description
     if new_date_iso or new_start_time:
-        base_date = new_date_iso or copies[0]['start'][:10]
+        # The day as he lives it: each copy's text is in its own calendar's time zone, and
+        # a late-evening event is already tomorrow on a calendar set hours east of him.
+        base_date = new_date_iso or (copies[0]['start'][:10] if copies[0]['all_day'] else
+                                     copies[0]['at'].astimezone().strftime('%Y-%m-%d'))
         eb = _event_body(new_title or copies[0]['summary'], base_date, new_start_time, new_end_time)
         # Explicitly null the counterpart key so a type change (all-day <-> timed) doesn't
         # leave the event with BOTH date and dateTime, which Google rejects with a 400.
@@ -338,7 +413,7 @@ def update_calendar_event(query: str, date_iso: str = None, new_title: str = Non
         end['date' if 'dateTime' in end else 'dateTime'] = None
         body['start'], body['end'] = start, end
     if not body:
-        return "Nothing to change — give a new title and/or date/time."
+        return "Nothing to change — give a new title, date/time, location or notes."
 
     try:
         for c in copies:
@@ -346,30 +421,36 @@ def update_calendar_event(query: str, date_iso: str = None, new_title: str = Non
     except Exception as e:
         print(f"Calendar update failed: {e}")
         return "I couldn't update that event just now — want me to try again?"
-    return f"Updated '{new_title or copies[0]['summary']}' on {len(copies)} calendar(s)."
+    changed = ", ".join(k for k, v in (("title", new_title), ("location", new_location),
+                                       ("notes", new_description),
+                                       ("time", new_date_iso or new_start_time))
+                        if v is not None)
+    return (f"Updated {changed} of '{new_title or copies[0]['summary']}' "
+            f"({_label(copies[0])}) on {len(copies)} calendar(s).")
 
 
 @tool
-def delete_calendar_event(query: str, date_iso: str = None) -> str:
+def delete_calendar_event(query: str, date_iso: str = None, at_time: str = None) -> str:
     """Delete a calendar event from every calendar it's on. Finds it by searching both
-    calendars for `query` (optionally narrowed by date_iso). If several distinct events
-    match, it lists them so you can confirm which.
+    calendars for `query` (narrowed by date_iso and at_time when given). If several
+    distinct events match, it lists them so you can confirm which.
 
     Args:
         query: Text to find the event by.
-        date_iso: YYYY-MM-DD to narrow to one day (optional).
+        date_iso: YYYY-MM-DD the event is on, to pick one (optional).
+        at_time: HH:MM 24h it starts at, his local time, when two share a day (optional).
     """
+    if at_time:
+        try:
+            datetime.strptime(at_time, '%H:%M')
+        except ValueError as e:
+            return f"Error: bad time format ({e}). Use HH:MM."
     service = get_calendar_service()
     if not service:
         return "Calendar isn't connected yet."
-    matches = _search_events(service, query, date_iso)
-    if not matches:
-        return f"No event matching '{query}' found."
-    groups = _group_copies(matches)
-    if len(groups) > 1:
-        return _ambiguous_msg(groups)
-
-    copies = next(iter(groups.values()))
+    copies, why = _find_one(service, query, date_iso, at_time)
+    if why:
+        return why
     summary = copies[0]['summary']
     try:
         for c in copies:
@@ -448,14 +529,17 @@ def fetch_events(days: int = 1, calendar: str = 'both', hours: int = None,
         for ev in items:
             start = ev.get('start', {})
             when = start.get('dateTime', start.get('date', ''))
-            key = (ev.get('summary'), when)   # dual-written events collapse to one entry
+            # Dual-written events collapse to one entry. On the moment, not the text: each
+            # calendar writes the time in its own zone, and a copy left uncollapsed showed up
+            # twice, once tagged as hers.
+            key = (ev.get('summary'), _start_key(start))
             entry = found.setdefault(key, {"when": when, "start": start,
                                            "summary": ev.get('summary', '(no title)'),
                                            "cals": set()})
             entry["cals"].add(cal_name)
 
     lines = []
-    for e in sorted(found.values(), key=lambda x: x["when"]):   # chronological across cals
+    for e in sorted(found.values(), key=lambda x: _start_at(x["start"])):   # chronological
         if 'dateTime' in e["start"]:
             label = datetime.fromisoformat(e["when"]).astimezone().strftime(
                 '%a %b %-d, %-I:%M %p' if dated else '%a %-I:%M %p')
