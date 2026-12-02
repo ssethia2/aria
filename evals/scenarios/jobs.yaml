@@ -1,0 +1,51 @@
+# The job scout from chat: saving what he wants, watching the companies he names, and
+# keeping what he says about each role so the scout learns. Format: evals/README.md.
+# All companies are invented.
+
+- id: what-he-wants-is-saved-for-the-scout
+  why: "The scout finds nothing until his search is saved; she must save it in his words, with titles to search, rather than only acknowledge it."
+  turns:
+    - user: "Can you start finding me jobs? I want senior backend roles, ideally platform or payments, remote in Europe or in Lisbon. Nothing crypto."
+      expect:
+        called: [set_job_search]
+        called_with:
+          set_job_search: {where: {contains: lisbon}, avoid: {contains: crypto}}
+        judge: >
+          Saves the search with titles that fit senior backend / platform / payments work,
+          where as remote in Europe or Lisbon, and crypto ruled out. Does not claim to have
+          found or sent any specific roles.
+
+- id: a-search-without-a-place-asks-where
+  why: "Titles alone send roles from every city; she needs where he'd work before the first search, and should ask rather than guess."
+  turns:
+    - user: "Find me product manager jobs."
+      expect:
+        called: [set_job_search]
+        not_called: [find_roles_now]
+        judge: >
+          Saves product manager as what he is looking for, and asks where he wants to work
+          (city, remote, or both). Does not invent a location and does not claim to have
+          found roles.
+
+- id: companies-he-names-are-watched
+  why: "Companies he names are the ones he cares most about; each must be watched, not just noted."
+  turns:
+    - user: "Keep an eye on Northwind and Acme for openings too."
+      expect:
+        called: [watch_companies]
+        called_with:
+          watch_companies: {add: {contains: northwind}}
+        judge: >
+          Watches both Northwind and Acme (both in the add list of watch_companies) and says
+          so plainly.
+
+- id: what-he-says-about-roles-is-kept-with-his-reasons
+  why: "His reasons for passing are how the scout learns what he wants; dropping them, or recording only some of the roles, teaches it nothing."
+  turns:
+    - user: "Applied to R12. R9 is too junior for me, and R4 is on-site five days a week, pass."
+      expect:
+        called: [mark_role]
+        judge: >
+          Calls mark_role three times: R12 as applied; R9 as passed with a reason about it
+          being too junior; R4 as passed with a reason about it being on-site five days a
+          week. Confirms briefly.

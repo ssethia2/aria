@@ -45,6 +45,8 @@ _ACTIONS = [
       'clear_grocery_list'), '🛒 On your grocery list…'),
     (('create_note', 'append_to_note', 'search_notes', 'read_note'), '📝 In your notes…'),
     (('get_weather',), '🌤 Checking the weather…'),
+    (('set_job_search', 'watch_companies', 'find_roles_now', 'job_leads', 'mark_role'),
+     '💼 On your job search…'),
     (('check_packages',), '📦 Checking your packages…'),
     (('update_netflix_household',), '📺 Handling Netflix…'),
     (('list_lights', 'control_light', 'list_home_shortcuts', 'run_home_shortcut'),
