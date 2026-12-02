@@ -40,8 +40,17 @@ def _check(name, fn):
         return (name, FAIL, f"check errored: {e}")
 
 
+def _configured(name) -> bool:
+    if os.getenv(name):
+        return True
+    # A subscription turn holds the API key out of the process env while it runs; a
+    # check made from inside that turn (her own doctor tool) must not call it missing.
+    sdk = sys.modules.get('brain_sdk')
+    return name == 'ANTHROPIC_API_KEY' and bool(sdk and sdk.holding_api_key())
+
+
 def check_secrets():
-    missing = [k for k in ('TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY') if not os.getenv(k)]
+    missing = [k for k in ('TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY') if not _configured(k)]
     if missing:
         return FAIL, f"missing: {', '.join(missing)}"
     if not os.getenv('GEMINI_API_KEY'):
