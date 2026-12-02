@@ -41,7 +41,7 @@ fi
 echo "[2/4] Copying her state and secrets (all git ignores, minus caches and dev-only files)"
 LIST=$(mktemp)
 git ls-files -o -i --exclude-standard --directory \
-    | grep -vE '(^|/)__pycache__/|\.pyc$|\.DS_Store$|^venv/|^logs/|^evals/|^reports/|^\.claude/|^smartalarm/|^(core|integrations|ops)/$' \
+    | grep -vE '(^|/)__pycache__/|\.pyc$|\.DS_Store$|^venv/|^logs/|^evals/|^reports/|^\.claude/|^(core|integrations|ops)/$' \
     > "$LIST"
 rsync -a -r --files-from="$LIST" --rsync-path="sudo -u $NAME rsync" . "$HOST:/home/$NAME/aria/"
 rm -f "$LIST"
