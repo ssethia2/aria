@@ -59,4 +59,6 @@ def interact_loop():
 
 
 if __name__ == "__main__":
+    import clock
+    clock.keep_his_clock()
     interact_loop()

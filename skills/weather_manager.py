@@ -3,7 +3,9 @@
 Location resolution: profile.json 'location' (a city name, geocoded once per
 call), then IP geolocation, then the city the machine's time zone is named for,
 taking the first whose time zone keeps the machine's clock (a VPN moves the IP,
-never the clock). Powers the get_weather tool and the morning briefing's lead line.
+never the clock). On a server (clock.hosted()) the IP is skipped: it is the data
+centre's, and the clock is his saved one. Powers the get_weather tool and the morning
+briefing's lead line.
 """
 import os
 from datetime import datetime
@@ -12,6 +14,7 @@ from zoneinfo import ZoneInfo
 import requests
 from langchain_core.tools import tool
 
+import clock
 from memory import load_profile
 
 # WMO weather interpretation codes -> plain words
@@ -65,12 +68,13 @@ def _resolve_location():
         g = _geocode(city)
         if g and _keeps_local_time(g.get('timezone', '')):
             return g['latitude'], g['longitude'], g['name']
-    try:
-        r = requests.get('http://ip-api.com/json', timeout=10).json()
-        if r.get('lat') is not None and _keeps_local_time(r.get('timezone', '')):
-            return r['lat'], r['lon'], r.get('city', 'your area')
-    except Exception as e:
-        print(f"[weather] IP location failed: {e}")
+    if not clock.hosted():           # a server's address is its data centre, not him
+        try:
+            r = requests.get('http://ip-api.com/json', timeout=10).json()
+            if r.get('lat') is not None and _keeps_local_time(r.get('timezone', '')):
+                return r['lat'], r['lon'], r.get('city', 'your area')
+        except Exception as e:
+            print(f"[weather] IP location failed: {e}")
     zone = _local_zone()
     g = _geocode(zone.rsplit('/', 1)[-1].replace('_', ' ')) if zone else None
     if g:

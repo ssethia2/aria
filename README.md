@@ -103,7 +103,7 @@ venv/bin/python3 telegram_bot.py
 
 Message your new bot — it replies with your chat id; paste that into `.env` and restart. That's a working assistant (chat, memory, commitments, notes, weather, research). **Only three secrets are required** — a Telegram bot token, an Anthropic API key, and your chat id; every other feature (Gmail/Calendar, smart home, semantic memory) layers in cleanly when you add its config. Full details in [docs/setup.md](docs/setup.md).
 
-For 24/7 operation, host it on a Raspberry Pi or any always-on Linux box — see [docs/pi-migration.md](docs/pi-migration.md).
+For 24/7 operation, host it on a server (one copy per person; see [docs/server.md](docs/server.md)) or a Raspberry Pi ([docs/pi-migration.md](docs/pi-migration.md)).
 
 ---
 

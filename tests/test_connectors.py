@@ -2,6 +2,7 @@
 
 Run: python3 -m unittest discover tests
 """
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +10,7 @@ from skills import weather_manager as wm
 from skills import research_manager as rm
 
 
+@patch.dict(os.environ, {'ARIA_HOSTED': ''})   # on the Mac: the IP may say where he is
 class TestWeather(unittest.TestCase):
     def _forecast_response(self):
         return {'daily': {
@@ -49,6 +51,7 @@ class TestWeather(unittest.TestCase):
         self.assertIn('clear', lines[0])
 
 
+@patch.dict(os.environ, {'ARIA_HOSTED': ''})
 class TestWhereHeIs(unittest.TestCase):
     """Live: abroad, with a VPN exiting in another country, the forecast was for the VPN's
     city. Every guess at where he is must keep the machine's clock."""

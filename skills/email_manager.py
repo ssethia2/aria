@@ -235,6 +235,14 @@ def update_memory(key: str, value: str) -> str:
     For example, if the user mentions they hate newsletters, save key='hates_newsletters', value='true'.
     """
     update_profile(key, value)
+    from tenant import is_guest
+    if key.strip().lower() == 'location' and not is_guest():
+        import clock
+        zone = clock.follow(value)
+        if zone and clock.hosted():
+            from datetime import datetime
+            return (f"Memory successfully updated. His clock now keeps {zone}: "
+                    f"it is {datetime.now().strftime('%-I:%M %p')} there.")
     return "Memory successfully updated."
 def send_email(service, to_email, subject, body_text):
     """Sends an email using the Gmail API, strictly enforcing the allowlist."""

@@ -153,6 +153,8 @@ def run_agent_streaming(agent, handle, text) -> str:
 
 
 def main():
+    import clock
+    clock.keep_his_clock()
     allowed = allowed_handles()
     if not allowed:
         print("⚠️  IMESSAGE_ALLOWED_HANDLES not set — running in SETUP MODE: the bot texts "

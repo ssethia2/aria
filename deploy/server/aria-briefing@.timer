@@ -1,0 +1,9 @@
+[Unit]
+Description=Aria for %i: check every 15 minutes whether the morning briefing is due
+
+[Timer]
+# morning_run.py decides (BRIEFING_TIME in BRIEFING_TZ, once a day), as on the Mac's launchd.
+OnCalendar=*:0/15
+
+[Install]
+WantedBy=timers.target

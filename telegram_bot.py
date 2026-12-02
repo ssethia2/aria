@@ -350,6 +350,8 @@ def compose_photo_message(seen: str, caption: str) -> str:
 
 
 def main():
+    import clock
+    clock.keep_his_clock()
     if not TOKEN:
         print("Missing TELEGRAM_BOT_TOKEN in .env. Create a bot with @BotFather first.")
         return
