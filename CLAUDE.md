@@ -42,5 +42,5 @@ Interfaces — `telegram_bot.py` (phone, long-polling), `imessage_bot.py` (iMess
 
 ## Known rough edges
 - If the GCS allowlist can't load, `send_email` fail-safes to sending nothing (by design, ADR 0003). The morning job now fail-louds via `notify.send_telegram`, but interactive sends can still silently no-op — check logs for `SECURITY BLOCK`.
-- The bot runs under launchd (`launchd/*.plist` → `~/Library/LaunchAgents`); don't also run `telegram_bot.py` manually — two pollers on one token cause Telegram 409 conflicts.
+- **Production runs on a server, not this Mac** ([docs/server.md](docs/server.md)): systemd `aria@owner` + `aria-briefing@owner.timer`, state in `/home/owner/aria`. The Mac is for development: its state files are a stale snapshot, so read live data, logs and `decisions.jsonl` over `ssh aria`. After pushing a fix, `deploy/ship.sh` pulls and restarts every copy (it replaces `launchctl kickstart`). Never start Aria on the Mac as well (launchd, or `telegram_bot.py` by hand): two pollers on one token cause Telegram 409 conflicts, and two engines double every nudge.
 - Run only ONE engine-hosting interface at a time (`telegram_bot.py` or `imessage_bot.py`): each starts its own `engine.py` proactivity thread, so running both doubles digests/reminders and has two processes writing `aria_checkpoints.db`. Set `ARIA_ENGINE_DISABLED=1` on the secondary.
