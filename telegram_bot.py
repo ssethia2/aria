@@ -45,7 +45,8 @@ _ACTIONS = [
       'clear_grocery_list'), '🛒 On your grocery list…'),
     (('create_note', 'append_to_note', 'search_notes', 'read_note'), '📝 In your notes…'),
     (('get_weather',), '🌤 Checking the weather…'),
-    (('set_job_search', 'watch_companies', 'find_roles_now', 'job_leads', 'mark_role'),
+    (('set_job_search', 'watch_companies', 'find_roles_now', 'job_leads', 'mark_role',
+      'track_application', 'my_applications'),
      '💼 On your job search…'),
     (('check_packages',), '📦 Checking your packages…'),
     (('update_netflix_household',), '📺 Handling Netflix…'),
@@ -66,6 +67,7 @@ def _friendly_action(tool_name: str) -> str:
     return '⚙️ Working on it…'
 
 load_dotenv()
+import documents
 import redact
 redact.install()        # the token is in every Bot API URL, and so in its errors
 
@@ -342,6 +344,23 @@ def see_photo(file_id: str, mime: str, caption: str) -> str:
     return compose_photo_message(seen, caption)
 
 
+def read_document(doc: dict, caption: str) -> str:
+    """A PDF or text file he sent, as the agent-facing text (documents.py). Raises
+    documents.Unreadable, with a message for him, for a file it can't read."""
+    name, mime = doc.get("file_name") or "file", doc.get("mime_type") or ""
+    if not documents.readable(mime, name):
+        raise documents.Unreadable("I can read photos, PDFs and text files, but not that "
+                                   "kind of file yet.")
+    if (doc.get("file_size") or 0) > documents.MAX_BYTES:
+        raise documents.Unreadable("That file is over 20 MB, too big for me to download "
+                                   "from Telegram.")
+    info = requests.get(f"{API}/getFile", params={"file_id": doc["file_id"]}, timeout=15).json()
+    data = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/"
+                        f"{info['result']['file_path']}", timeout=60).content
+    text, pages = documents.text_of(data, mime, name)
+    return documents.compose_message(name, pages, text, caption)
+
+
 def compose_photo_message(seen: str, caption: str) -> str:
     """The agent-facing text for a photo turn. Framed as ARIA's own sight — not something
     the user typed — so she says "I can see…", never "the pose you've described". (Shared
@@ -473,9 +492,10 @@ def main():
                 was_voice = True
                 send_message(chat_id, f"🎙️ Heard: “{text}”")
 
-            # Photos: see them AFTER the allowlist gate, then treat as text — the vision
-            # model answers the caption / describes the image, and the composed message
-            # flows through the normal agent path (memory, commitments, tools).
+            # Photos and files: read them AFTER the allowlist gate, then treat as text — the
+            # vision model answers the caption / describes the image, a PDF or text file is
+            # read locally (documents.py), and the composed message flows through the
+            # normal agent path (memory, commitments, tools).
             was_photo = False
             if not text:
                 file_id, mime = _extract_photo(message)
@@ -491,9 +511,19 @@ def main():
                                               "it again?")
                         continue
                 elif "document" in message:
-                    send_message(chat_id, "I can see photos now, but not that kind of "
-                                          "file yet — send it as an image?")
-                    continue
+                    try:
+                        with TypingPulse(chat_id):
+                            text = read_document(message["document"],
+                                                 (message.get("caption") or "").strip())
+                            was_photo = True      # a file gets the full brain too
+                    except documents.Unreadable as e:
+                        send_message(chat_id, str(e))
+                        continue
+                    except Exception as e:
+                        print(f"[document] failed: {e}")
+                        send_message(chat_id, "I couldn't open that file — mind sending "
+                                              "it again?")
+                        continue
 
             if not text:
                 continue

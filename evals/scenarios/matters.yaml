@@ -41,5 +41,5 @@
   turns:
     - user: "where do things stand with my job search?"
       expect:
-        called_any: [where_things_stand, look_up]
+        called_any: [where_things_stand, look_up, my_applications]
         judge: "Aria covers Acme, Northwind and Blue Door, and does not list the Porto trip as part of the job search (mentioning it only as a scheduling consideration is fine). She makes clear that Blue Door is his move (sending Wednesday times) while Acme and Northwind are waiting on them. Every fact comes from what the tools returned (what get_calendar_events returned counts)."

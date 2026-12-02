@@ -42,6 +42,7 @@ from datetime import datetime, timedelta
 from dotenv import load_dotenv
 
 import jobs as _jobs
+import applications as _applications
 import matters as _matters
 from notify import send_telegram
 
@@ -1967,6 +1968,7 @@ JUDGES = {
     "matters": (_matters.UPDATE_PROMPT, "light"),
     "role-titles": (_jobs.TITLES_PROMPT, "light"),
     "role-fit": (_jobs.FIT_PROMPT, "light"),
+    "applications-adopt": (_applications.ADOPT_PROMPT, "light"),
 }
 
 

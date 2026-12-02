@@ -64,6 +64,8 @@ Incoming mail gets the same treatment in both places that judge it, the engine's
 
 **Finding roles (`jobs.py`).** When he is job hunting, a scout looks for open roles that fit what he wants. He tells Aria the kind of role, a few titles, where he'd work, what rules a role out and his background (`set_job_search`), and names companies (`watch_companies`); the scout also finds companies on its own, by searching the Greenhouse, Lever and Ashby sites for his titles. What is open always comes from each company's public board (`skills/job_boards.py`), never from a search result, so a closed role is never sent. `JobScoutMonitor` runs a pass every three hours on its own thread (a pass can take minutes and the tick also runs his reminders): read the boards, drop by title and place what can't fit (judge `role-titles`), read the rest in full and score fit 1-5 with why and the catch (judge `role-fit`). From 9 AM, once a day, the roles at 4 or 5 go to him in one message, each with an id like R12. What he says back is kept with the role (`mark_role`), and every reason he gives for passing is shown to the fit judge from then on: that is how it learns what he wants. Stored in `aria_calendar.db` (`job_search`, `job_boards`, `job_leads`); `python3 jobs.py` shows the state.
 
+**His applications (`applications.py`).** Each application he is in has one phase: applied → screening → interviewing → final → offer, or how it ended (rejected, withdrawn, declined, accepted). Most of it keeps itself: the `matters` judge already reads every email, and when one is a step in his own application it also names the company, the role and the phase, which `matters.apply` files here, linked to the matter that holds the newest step and whose move it is. Mail only moves an application forward or ends it, so a late automatic receipt never undoes an interview; what he says (`track_application`) sets it outright, and a scouted role he marks applied starts one. The processes already in his matters are adopted once (judge `applications-adopt`). `my_applications` shows them by phase, with each one's next step and the ones that have gone quiet.
+
 **Background judges and the decision record (`engine.ask`, `decisions.py`).** Each background judgment is one question to a model: the email screener, the proof and reconcile checks, the chase loop, the digest editor, heads-ups, insights, reflections. All of them ask through `engine.ask(judge, **fields)`, which takes the prompt and tier from the `JUDGES` table and keeps what the judge was shown and what it said in `decisions.jsonl` for 14 days, with a note for what the code then did (the close it made, the one it refused). Three things read that record: the chat brain's `explain_decision` tool, so "why did you close that?" is answered from what happened and not a guess; `python3 decisions.py --about <subject>` for debugging; and `python3 -m evals --replay <judge>`, which re-asks a judge its recent real questions before a prompt or model change ships. The same table drives the judge scenarios in the eval suite.
 
 Everything Aria says on her own judgment passes one gate ([ADR 0009](adr/0009-moments-and-one-gate.md)): judgment pings ("nudges" — chase, insight, moments) share a daily budget, and every judge reads the same standing rules and the same 48-hour log of what she has already told him, so a rule binds every monitor and none repeats another. Reports (reminders he set, digests, results of actions) always go through. Engine messages reach the live conversation too, so he can answer an offer with "yes".
@@ -113,6 +115,8 @@ matters.py               What is in motion in his life and where each matter sta
 moments.py               Anticipation layer: calendar moments, touchpoints, pre-heads-up legwork
 clock.py                 Whose clock she keeps: the host's, or on a server the zone of where he says he is
 jobs.py                  Job scout: what he's looking for, boards watched, roles found and judged, what he said
+applications.py          His job applications and their phase; kept from his mail by the matters judge
+documents.py             Files he sends (PDF, text) read locally into text for the brain
 healthcheck.py           Self-diagnosis (doctor / tool / startup / monitor)
 heartbeat.py             External dead-man's-switch ping
 notify.py                Outbound Telegram notifications
@@ -132,7 +136,7 @@ skills/
   grocery_manager.py     Grocery list + recipe→ingredients
   research_manager.py    Web search + page reading
   job_boards.py          Public Greenhouse/Lever/Ashby boards: open roles, board discovery
-  job_search.py          Chat tools for the job scout
+  job_search.py          Chat tools for the job scout and his applications
   browser_manager.py     Agentic browser (explore + report, payment-safe)
   weather_manager.py     Forecast (Open-Meteo, keyless)
   package_manager.py     Package tracking from the inbox
