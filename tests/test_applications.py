@@ -115,9 +115,9 @@ class TestWhatHisMailShows(_Store):
                       MAIL, set(), NOW)
         self.assertEqual(self._apps(), [])
 
-    def test_whats_under_way_is_adopted_once(self):
+    def test_whats_under_way_is_adopted_once_and_dated_from_its_mail(self):
         mid = matters.create({"title": "Northwind interview process", "stage": "onsite next"},
-                             now=NOW)
+                             now=NOW - timedelta(days=12))
         matters.create({"title": "Porto trip"}, now=NOW)
         verdict = f'[{{"matter": {mid}, "company": "Northwind", "role": null, "phase": "final"}}]'
         with patch("engine.ask", return_value=verdict) as ask:
@@ -125,6 +125,7 @@ class TestWhatHisMailShows(_Store):
             self.assertEqual(apps.adopt_once(now=NOW), 0)
         ask.assert_called_once()
         self.assertEqual((self._apps()[0]["phase"], self._apps()[0]["matter_id"]), ("final", mid))
+        self.assertTrue(self._apps()[0]["applied_on"].startswith("2026-11-20"))
 
 
 class TestWhatHeSees(_Store):
@@ -141,6 +142,12 @@ class TestWhatHeSees(_Store):
         self.assertIn("no word in 30 days", text)
         self.assertNotIn("Blue Door", text)
         self.assertIn("Blue Door: rejected", apps.render("ended", now=NOW))
+
+    def test_days_are_said_plainly(self):
+        self.assertEqual(apps._day("2026-12-02T08:00:00", NOW), "today")
+        self.assertEqual(apps._day("2026-12-01 23:00:00", NOW), "yesterday")
+        self.assertEqual(apps._day("2026-12-03", NOW), "tomorrow")
+        self.assertEqual(apps._day("2026-11-30T09:00:00", NOW), "Mon Nov 30")
 
     def test_one_application_has_its_history(self):
         apps.track("Acme", "Backend Engineer", now=NOW)

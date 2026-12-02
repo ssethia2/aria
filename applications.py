@@ -102,12 +102,17 @@ def _stamp(now: datetime = None) -> str:
     return (now or datetime.now()).isoformat(timespec='seconds')
 
 
-def _day(stamp: str) -> str:
+def _day(stamp: str, now: datetime = None) -> str:
+    """'today', 'yesterday', 'tomorrow', or 'Mon Nov 30': said plainly, so no reader has
+    to work it out."""
     try:
-        d = datetime.fromisoformat(stamp[:19])
+        d = datetime.fromisoformat(stamp[:19]).date()
     except (TypeError, ValueError):
         return '?'
-    return f"{d.strftime('%b')} {d.day}"
+    ago = ((now or datetime.now()).date() - d).days
+    if ago in (-1, 0, 1):
+        return {-1: 'tomorrow', 0: 'today', 1: 'yesterday'}[ago]
+    return f"{d.strftime('%a %b')} {d.day}"
 
 
 def phase_of(value) -> str:
@@ -278,15 +283,16 @@ def adopt_once(now: datetime = None) -> int:
         import engine
         verdict = engine._parse_llm_json(engine.ask(
             "applications-adopt", matters=matters.render(live, closed=[])))
-        ids = {m['id'] for m in live}
+        by_id = {m['id']: m for m in live}
         for item in verdict if isinstance(verdict, list) else []:
             try:
                 mid = int(str(item.get('matter')).lstrip('Mm#'))
             except (AttributeError, TypeError, ValueError):
                 continue
-            if mid in ids and from_mail(mid, item.get('company'), item.get('role') or '',
-                                        item.get('phase'), source='seed', now=now):
+            if mid in by_id and from_mail(mid, item.get('company'), item.get('role') or '',
+                                          item.get('phase'), source='seed', now=now):
                 filed += 1
+                _date_from_matter(by_id[mid])
     with closing(_conn()) as conn:
         conn.execute("INSERT OR REPLACE INTO job_application_meta (key, value) "
                      "VALUES ('adopted', ?)", (_stamp(now),))
@@ -294,9 +300,19 @@ def adopt_once(now: datetime = None) -> int:
     return filed
 
 
+def _date_from_matter(m: dict):
+    """An adopted application dates from its matter (its first email), not from today."""
+    with closing(_conn()) as conn:
+        conn.execute("UPDATE job_applications SET applied_on = ?, updated_at = ? "
+                     "WHERE matter_id = ?",
+                     (m['created_at'].replace(' ', 'T'), m['updated_at'].replace(' ', 'T'),
+                      m['id']))
+        conn.commit()
+
+
 # ---- what he sees -------------------------------------------------------------------------
 
-def _matter_next(matter_id) -> str:
+def _matter_next(matter_id, now: datetime = None) -> str:
     if not matter_id:
         return ''
     try:
@@ -308,20 +324,20 @@ def _matter_next(matter_id) -> str:
         return ''
     nxt = m.get('next_step') or ''
     if m.get('next_date'):
-        nxt += f" ({_day(m['next_date'])})"
-    whose = {'his': "your move", 'theirs': "their move"}.get(m.get('move'))
+        nxt += f" ({_day(m['next_date'], now)})"
+    whose = {'his': "his move", 'theirs': "their move"}.get(m.get('move'))
     return f"{nxt} — {whose}" if nxt and whose else nxt
 
 
 def _line(r, now: datetime) -> str:
     if r['phase'] == 'applied':
-        text = f"A{r['id']} {_label(r['company'], r['role'])}, applied {_day(r['applied_on'])}"
+        text = f"A{r['id']} {_label(r['company'], r['role'])}, applied {_day(r['applied_on'], now)}"
         quiet = (now - datetime.fromisoformat(r['applied_on'][:19])).days
         if quiet >= QUIET_DAYS:
             text += f": no word in {quiet} days"
     else:
-        text = f"A{r['id']} {_label(r['company'], r['role'])}, since {_day(r['updated_at'])}"
-    nxt = _matter_next(r['matter_id'])
+        text = f"A{r['id']} {_label(r['company'], r['role'])}, since {_day(r['updated_at'], now)}"
+    nxt = _matter_next(r['matter_id'], now)
     if nxt:
         text += f"\n   next: {nxt}"
     if r['note']:
@@ -356,7 +372,7 @@ def render(which: str = 'open', now: datetime = None) -> str:
     if which in ('ended', 'all'):
         out.append("\nEnded:\n" + ("\n".join(
             f"A{r['id']} {_label(r['company'], r['role'])}: {_SAY[r['phase']].lower()} "
-            f"{_day(r['closed_at'])}" for r in ended) or "(none)"))
+            f"{_day(r['closed_at'], now)}" for r in ended) or "(none)"))
     return "\n".join(out)
 
 
