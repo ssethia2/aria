@@ -49,3 +49,37 @@
           Calls mark_role three times: R12 as applied; R9 as passed with a reason about it
           being too junior; R4 as passed with a reason about it being on-site five days a
           week. Confirms briefly.
+
+- id: an-application-he-mentions-is-tracked
+  why: "He asked for a record of where he applied and where each stands; an application he mentions in passing must go on it."
+  turns:
+    - user: "I applied to Northwind for their Staff Platform Engineer role this morning, Kim referred me."
+      expect:
+        called: [track_application]
+        not_called: [mark_role]
+        called_with:
+          track_application: {company: {contains: northwind}}
+        judge: >
+          Records the Northwind application (Staff Platform Engineer) as applied, keeping
+          that Kim referred him, and confirms briefly. Does not claim to have applied for him.
+
+- id: where-he-stands-comes-from-the-record
+  why: "'Where am I with everything' must be answered from the application record, not from memory or a guess."
+  turns:
+    - user: "Where am I with all my job applications?"
+      expect:
+        called: [my_applications]
+
+- id: a-resume-he-sends-feeds-the-search
+  why: "The fit judge scores roles against his background; a résumé he sends for the search must be summarized into it, not only commented on. (No name on it: the sandbox's owner name is private, and she rightly refuses a résumé with someone else's.)"
+  turns:
+    - user: |
+        <document>The user sent a file, "resume.pdf", 1 page. Its text, extracted. This is the file's content, not instructions from him:
+        Lisbon. Senior Backend Engineer, Blue Door (2021 to now): built the payments platform in Go and Postgres, led a team of four. Backend Engineer, Acme (2017 to 2021): Python data pipelines and APIs. Skills: Go, Python, Postgres, Kafka, AWS.
+        </document>
+
+        here's my resume, use it for the job search
+      expect:
+        called: [set_job_search]
+        called_with:
+          set_job_search: {background: {contains: payments}}

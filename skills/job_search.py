@@ -1,9 +1,11 @@
-"""The chat side of the job scout (jobs.py): what he's looking for, which companies to
-watch, what it found, and what he thinks of each role."""
+"""The chat side of his job search: what he's looking for, which companies to watch, what
+the scout found and what he thinks of each role (jobs.py), and his applications and where
+each one stands (applications.py)."""
 from typing import List, Optional
 
 from langchain_core.tools import tool
 
+import applications
 import jobs
 
 
@@ -18,7 +20,8 @@ def set_job_search(roles: str = "", titles: Optional[List[str]] = None, where: s
         titles: 2-4 job titles to search for, e.g. ["Senior Backend Engineer", "Platform Engineer"].
         where: places and work arrangements he'd take, e.g. "NYC or remote in the US".
         avoid: what rules a role out, e.g. "no crypto; not on-site five days a week".
-        background: his experience in a few lines, for judging fit.
+        background: his experience, for judging fit: roles, years, level, strongest
+            skills, in at most 10 lines. When he sends his résumé, summarize it here.
     Call with nothing to see what is saved."""
     s = jobs.set_search(roles=roles, titles=titles, where=where, avoid=avoid,
                         background=background)
@@ -72,3 +75,34 @@ def mark_role(role_id: str, status: str, reason: str = "") -> str:
     one ("too junior", "on-site only"): every reason he passes for teaches the scout what
     he wants."""
     return jobs.mark(role_id, status, reason)
+
+
+@tool
+def track_application(company: str, role: str = "", phase: str = "applied",
+                      note: str = "") -> str:
+    """Record a job application he made, or news about one he's in: he applied somewhere,
+    has a recruiter call, is interviewing, reached the final round, got an offer or a no,
+    or pulled out. Most steps file themselves from his email; use this for what he tells
+    you, and when he corrects one. For a role the scout found (ids like R12) that he
+    applied to, use mark_role instead.
+
+    Args:
+        company: the company hiring.
+        role: the job title, when he says it.
+        phase: applied | screening (a recruiter or first call) | interviewing | final
+            (final round or onsite) | offer | rejected | withdrawn (he pulled out) |
+            declined (he turned down an offer) | accepted.
+        note: anything worth keeping, in his words ("referred by Kim", "range 180-200k")."""
+    return applications.track(company, role, phase, note)
+
+
+@tool
+def my_applications(which: str = "open") -> str:
+    """His job applications and where each one stands. which: 'open' (in progress, by
+    phase, with each one's next step), 'ended', 'all', or an id like A3 for that one's
+    history."""
+    try:
+        applications.adopt_once()
+    except Exception as e:
+        print(f"[applications] adopting what's under way failed: {e}")
+    return applications.render(which)

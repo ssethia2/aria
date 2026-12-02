@@ -315,6 +315,15 @@ For each matter you touch, give its current state:
 - commitments: the ids of his open commitments that are parts of this matter.
 - closed: true only when the mail shows it is over (the trip happened, the process ended,
   the order arrived and nothing is pending), with "why".
+- phase: only for HIS OWN job application or interview process, where it stands: "applied"
+  (he applied; nothing back but an automatic confirmation), "screening" (a recruiter or
+  first call is being arranged or has happened), "interviewing" (interviews past the first
+  call), "final" (the final round or onsite), "offer", or how it ended: "rejected",
+  "withdrawn" (he pulled out), "declined" (he turned down an offer), "accepted". With it,
+  "company" (who is hiring) and "role" (the job title, or null when the mail doesn't say).
+  Else all three null. A confirmation that his application was received starts an
+  application matter: their answer is pending. Job alerts are noise, and a recruiter's
+  message is not an application until he answers it with interest.
 
 A later email overrides an earlier one: the matter says how things stand after the newest.
 Write about him in the third person, plainly. Never state anything that isn't in the
@@ -338,7 +347,7 @@ New emails, oldest first ("received", or "sent" by him) (JSON):
 {emails}
 
 Return ONLY a raw JSON array (no markdown), one object per matter that changes:
-[{{"matter": <the M number of the matter as a number, or "new">, "email_ids": ["<ids of the emails this comes from>"], "title": "...", "owner": null or "<name>", "stage": "...", "latest": "...", "next_step": "...", "move": "his" or "theirs" or "none", "next_date": "YYYY-MM-DD" or null, "date_quote": "<words>" or null, "people": ["..."], "commitments": [<ids>], "closed": false, "why": null}}]
+[{{"matter": <the M number of the matter as a number, or "new">, "email_ids": ["<ids of the emails this comes from>"], "title": "...", "owner": null or "<name>", "stage": "...", "latest": "...", "next_step": "...", "move": "his" or "theirs" or "none", "next_date": "YYYY-MM-DD" or null, "date_quote": "<words>" or null, "people": ["..."], "commitments": [<ids>], "closed": false, "why": null, "phase": null, "company": null, "role": null}}]
 Return [] if no email changes any matter."""
 
 
@@ -455,12 +464,14 @@ def apply(verdict, emails: list, open_ids: set, now: datetime = None, calendar: 
                 note("ignored a new matter with no title")
                 continue
             if ch.get('closed'):
+                _application(ch, None, ref, source, now, note)   # a "no" still goes on record
                 continue                             # nothing in motion to keep
             mid = create(fields, items or (), source=source, ref=ref, now=now)
             current[mid] = get(mid)
             note(f"new M{mid} {fields['title']!r}"
                  + (f" ({fields['owner']}'s)" if fields.get('owner') else "")
                  + f" from {ref}")
+            _application(ch, mid, ref, source, now, note)
             continue
 
         changed = update(target, fields, items=items, source=source, ref=ref, now=now)
@@ -468,12 +479,32 @@ def apply(verdict, emails: list, open_ids: set, now: datetime = None, calendar: 
             current[target] = get(target)
             note(f"M{target} {current[target]['title']!r}: "
                  + ", ".join(f"{k} → {v!r}" for k, v in changed.items())[:400])
+        if not (current.get(target) or {}).get('owner'):
+            _application(ch, target, ref, source, now, note)
         if ch.get('closed'):
             why = _clean(ch.get('why'), 160) or "the mail shows it is over"
             if close(target, why, source=source, ref=ref, now=now):
                 current.pop(target, None)
                 note(f"closed M{target}: {why}")
     return done
+
+
+def _application(change: dict, mid, ref, source, now, note):
+    """When the change is a step in his own job application, file it (applications.py)."""
+    if not change.get('phase') or not change.get('company'):
+        return
+    owner = _clean(change.get('owner'), LIMITS['owner'])
+    if owner and not _is_him(owner):
+        return                                       # a friend's job hunt isn't his
+    try:
+        import applications
+        line = applications.from_mail(mid, _clean(change['company'], 80),
+                                      _clean(change.get('role'), 120), change['phase'],
+                                      ref=ref, source=source, now=now)
+    except Exception as e:
+        line = f"application not filed: {e}"
+    if line:
+        note(line)
 
 
 # ---- building the picture once, from recent mail ----------------------------------------

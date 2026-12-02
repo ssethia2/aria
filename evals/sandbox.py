@@ -39,6 +39,7 @@ REAL_TOOLS = frozenset({
     "add_standing_instruction", "update_standing_instruction", "remove_standing_instruction",
     "add_to_grocery_list", "view_grocery_list", "remove_from_grocery_list",
     "clear_grocery_list", "where_things_stand", "update_matter",
+    "track_application", "my_applications",
 })
 
 _HA_NOT_CONNECTED = ("Smart home isn't connected yet — set HA_URL and HA_TOKEN in .env "

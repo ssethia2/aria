@@ -739,3 +739,72 @@
       Blue Door is hiring a mid-level backend engineer with 2-4 years of experience to build APIs in Go, working under a senior engineer's guidance. Remote within Europe.
   expect:
     text_matches: ['"fit"\s*:\s*[12]']
+
+- id: matters-an-application-confirmation-starts-an-application
+  judge: matters
+  why: "His application record keeps itself from his mail: a 'we received your application' must start an application matter with its company, role and phase, not be dropped as a receipt."
+  fields:
+    emails:
+      - {id: "j1", direction: received, from: "Northwind Recruiting <no-reply@northwind.example>", subject: "Thank you for applying to Northwind", when: "{{day:today}}, 2:15 PM", text: "Hi Jo, thank you for your interest in the Staff Platform Engineer role at Northwind. We have received your application and our team will review it. If your experience is a match, a recruiter will reach out to schedule a call."}
+  expect:
+    count: 1
+    items:
+      - where: {matter: new}
+        has: {phase: applied, company: {contains: northwind}, role: {contains: platform}, move: theirs}
+
+- id: matters-a-rejection-ends-the-application
+  judge: matters
+  why: "A no ends the process: the matter closes and the application is marked rejected, so it stops showing as in progress."
+  fields:
+    matters: |
+      M3 Acme interview process
+         where it stands: technical interview done {{day:today-3}}; waiting to hear
+         latest: {{day:today-3}}: he had the technical interview with Jo Park
+         next: Acme says how it went (their move)
+         with: Sam Rivera (Acme recruiter) · updated {{day:today-3}}
+    emails:
+      - {id: "r1", direction: received, from: "Sam Rivera <sam@acme.example>", subject: "Your Acme application", when: "{{day:today}}, 10:05 AM", text: "Hi, thank you for the time you spent with our team. After careful consideration we've decided to move forward with other candidates for the Backend Engineer role. We'd be glad to stay in touch for future openings."}
+  expect:
+    count: 1
+    items:
+      - where: {matter: 3}
+        has: {phase: rejected, closed: true, company: {contains: acme}}
+
+- id: matters-job-alerts-are-not-applications
+  judge: matters
+  why: "Job alerts arrive daily; filed as applications they would bury the real ones."
+  fields:
+    emails:
+      - {id: "a1", direction: received, from: "Job Alerts <alerts@jobs.example>", subject: "12 new jobs for Staff Platform Engineer", when: "{{day:today}}, 7:00 AM", text: "New jobs matching your alert: Staff Platform Engineer at Acme (Remote), Senior Platform Engineer at Blue Door (Lisbon), Platform Engineer at Northwind (Porto). See all 12 jobs."}
+  expect:
+    count: 0
+
+- id: applications-adopt-picks-out-his-job-processes
+  judge: applications-adopt
+  why: "The application record must start with the processes already under way, but only his own: a trip or someone else's job hunt is not one."
+  fields:
+    matters: |
+      M3 Acme interview process
+         where it stands: passed the technical round; in-person onsite next
+         latest: {{day:today-1}}: Sam asked for his availability for the onsite
+         next: send Sam his availability (his move)
+         with: Sam Rivera (Acme recruiter) · updated {{day:today-1}}
+      M5 Porto trip (Dec 3)
+         where it stands: flights booked, hotel not yet
+         next: book the hotel (his move)
+         with: TAP · updated {{day:today-4}}
+      M7 Northwind Staff Platform Engineer application
+         where it stands: applied; confirmation received
+         next: Northwind reviews it (their move)
+         with: Northwind Recruiting · updated {{day:today-2}}
+      M8 Kim's Blue Door job application — Kim Lee's, not his
+         where it stands: Kim has a second interview
+         next: Kim hears back (their move)
+         with: Kim Lee · updated {{day:today-2}}
+  expect:
+    count: 2
+    items:
+      - where: {matter: 3}
+        has: {phase: {one_of: [final, interviewing]}, company: {contains: acme}}
+      - where: {matter: 7}
+        has: {phase: applied, company: {contains: northwind}}

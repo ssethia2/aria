@@ -13,8 +13,8 @@ and a stronger fit judge would have cost dollars a month for the same verdicts (
 in evals/scenarios/judges.yaml pass on both).
 
 Once a day the roles at 4 or 5 go to him (JobScoutMonitor in engine.py), each with an id
-like R12. What he says back ("applied to R12", "R9 is too junior") is kept with the role,
-and every reason he gives for passing is shown to the fit judge from then on: that is how
+like R12. What he says back ("applied to R12", "R9 is too junior") is kept with the role
+(one he applied to becomes an application, tracked in applications.py), and every reason he gives for passing is shown to the fit judge from then on: that is how
 the scout learns what he wants.
 
 Stored beside his commitments in aria_calendar.db (tables job_search, job_boards, job_leads).
@@ -448,13 +448,19 @@ def mark(role_id, status: str, reason: str = '') -> str:
     except ValueError:
         return f"{role_id!r} isn't a role id (they look like R12)."
     with closing(_conn()) as conn:
-        row = conn.execute("SELECT company, title FROM job_leads WHERE id = ?", (lead_id,)).fetchone()
+        row = conn.execute("SELECT company, title, url FROM job_leads WHERE id = ?",
+                           (lead_id,)).fetchone()
         if not row:
             return f"No role R{lead_id}."
         conn.execute("UPDATE job_leads SET status = ?, note = ?, updated_at = ? WHERE id = ?",
                      (status, (reason or '').strip()[:300] or None, _now(), lead_id))
         conn.commit()
-    return f"R{lead_id} ({row['company']}: {row['title']}) marked {status}."
+    out = f"R{lead_id} ({row['company']}: {row['title']}) marked {status}."
+    if status == 'applied':           # from here on it is an application he is in
+        import applications
+        out += " " + applications.track(row['company'], row['title'], 'applied',
+                                        url=row['url'], lead_id=lead_id, source='scout')
+    return out
 
 
 def main(argv) -> int:
