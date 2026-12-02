@@ -35,6 +35,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 STATE_PATH = Path(os.path.join(os.path.dirname(__file__), "brain_sdk_state.json"))
 _lock = threading.Lock()
+_held_key = None   # the API key, while a turn holds it out of the process env
+
+
+def holding_api_key() -> bool:
+    """True while a subscription turn holds ANTHROPIC_API_KEY out of the process env (so
+    the CLI it spawns can't bill it). The key is configured, only hidden: her own health
+    check, run as a tool inside the turn, told him it was missing."""
+    return _held_key is not None
 MIRROR_MAX = 40          # per-thread history mirror cap (fast-path context only)
 MODEL = os.getenv("ARIA_SDK_MODEL", "sonnet")
 MAX_TURNS = 30
@@ -398,7 +406,10 @@ class SubscriptionBrain:
         # be absent from the PROCESS env while the CLI spawns. Pop + restore. The narrow
         # window can make a concurrent engine LLM init skip its Anthropic link for one
         # call (falls through to its next provider) — non-fatal by design.
+        global _held_key
         key = os.environ.pop("ANTHROPIC_API_KEY", None)
+        if key is not None:
+            _held_key = key
         try:
             anyio.run(go)
         except Exception as e:
@@ -408,6 +419,7 @@ class SubscriptionBrain:
         finally:
             if key is not None:
                 os.environ["ANTHROPIC_API_KEY"] = key
+                _held_key = None
 
         # No usable reply (rate limit, auth, CLI failure) → let the caller serve this
         # turn from the API fallback instead of answering "(no response)".

@@ -244,6 +244,9 @@ class TestBridging(unittest.TestCase):
 
         def fake_anyio_run(fn):
             seen["key_during_call"] = os.environ.get("ANTHROPIC_API_KEY", "ABSENT")
+            seen["held_during_call"] = brain_sdk.holding_api_key()
+            import healthcheck
+            seen["doctor_during_call"] = healthcheck.check_secrets()[0]
 
         b = SubscriptionBrain(tools=[fake_weather])
         with tempfile.TemporaryDirectory() as d, \
@@ -254,6 +257,10 @@ class TestBridging(unittest.TestCase):
                 b._run_turn("t", "hi")           # no reply collected -> unavailable
             self.assertEqual(seen["key_during_call"], "ABSENT")     # gone during the call
             self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "sk-ant-secret")  # restored
+            # Her health check, run as a tool mid-turn, still knows the key is configured.
+            self.assertTrue(seen["held_during_call"])
+            self.assertNotEqual(seen["doctor_during_call"], "FAIL")
+            self.assertFalse(brain_sdk.holding_api_key())
 
 
 class TestToolSurface(unittest.TestCase):
