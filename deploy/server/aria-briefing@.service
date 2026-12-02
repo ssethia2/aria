@@ -1,0 +1,14 @@
+[Unit]
+Description=Aria for %i: morning briefing (morning_run.py sends it once a day, at BRIEFING_TIME)
+
+[Service]
+Type=oneshot
+User=%i
+WorkingDirectory=/home/%i/aria
+Environment=ARIA_HOSTED=1
+ExecStart=/home/%i/aria/venv/bin/python3 -u morning_run.py
+StandardOutput=append:/home/%i/aria/logs/morning_briefing.log
+StandardError=append:/home/%i/aria/logs/morning_briefing.err.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

@@ -69,6 +69,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aria.morning-briefin
 ```
 Logs land in `logs/`. Don't also run `telegram_bot.py` manually — two pollers on one token cause Telegram 409 conflicts.
 
+**A server (systemd):** see [server.md](server.md): per-person copies, setup, moving an existing install off the Mac, and shipping updates.
+
 **Raspberry Pi / Linux (systemd):** see [pi-migration.md](pi-migration.md) — `pi/` has the units and `setup_pi.sh`, plus the state-transfer checklist for moving an existing install onto an always-on host.
 
 ## Reliability

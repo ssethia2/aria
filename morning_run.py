@@ -100,6 +100,8 @@ def main(force=False):
     load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
     import redact
     redact.install()
+    import clock
+    clock.keep_his_clock()
     at = due()
     if at is None and not force:
         return

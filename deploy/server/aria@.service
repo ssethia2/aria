@@ -1,0 +1,22 @@
+[Unit]
+Description=Aria for %i: Telegram bot + proactivity engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=%i
+WorkingDirectory=/home/%i/aria
+# The machine is not with its owner: keep the clock of where they say they are (clock.py),
+# and never take the server's address for theirs.
+Environment=ARIA_HOSTED=1
+ExecStart=/home/%i/aria/venv/bin/python3 -u telegram_bot.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/%i/aria/logs/telegram_bot.log
+StandardError=append:/home/%i/aria/logs/telegram_bot.err.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

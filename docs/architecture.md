@@ -110,6 +110,7 @@ situation.py             Mail and calendar around each open commitment (the task
 decisions.py             What each background judge was shown and said (14 days, local); explain / replay
 matters.py               What is in motion in his life and where each matter stands; folded from every email
 moments.py               Anticipation layer: calendar moments, touchpoints, pre-heads-up legwork
+clock.py                 Whose clock she keeps: the host's, or on a server the zone of where he says he is
 healthcheck.py           Self-diagnosis (doctor / tool / startup / monitor)
 heartbeat.py             External dead-man's-switch ping
 notify.py                Outbound Telegram notifications
@@ -135,6 +136,7 @@ skills/
   netflix_manager.py     Netflix Household automation
 launchd/                 macOS resident-service agents
 pi/                      Raspberry Pi systemd units + setup
+deploy/                  Server hosting: per-person systemd templates, setup, move-in, ship (docs/server.md)
 docs/                    Architecture, setup, ADRs, Pi migration
 tests/                   Offline unit suite
 evals/                   Behavioral eval suite: real agent, sandboxed tools/stores (python3 -m evals)
