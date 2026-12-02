@@ -34,6 +34,8 @@ from skills.email_manager import (run_email_summary, draft_email_reply, update_m
 from people import remember_person, get_person, list_people
 from skills.weather_manager import get_weather
 from skills.research_manager import web_search, fetch_webpage
+from skills.job_search import (set_job_search, watch_companies, find_roles_now, job_leads,
+                               mark_role)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
 from skills.grocery_manager import (add_to_grocery_list, view_grocery_list,
                                     remove_from_grocery_list, clear_grocery_list)
@@ -250,6 +252,11 @@ def build_tools(guest=False):
         get_weather,
         web_search,
         fetch_webpage,
+        set_job_search,
+        watch_companies,
+        find_roles_now,
+        job_leads,
+        mark_role,
         update_memory,  # static profile keys, e.g. location (used by weather)
         create_note,
         append_to_note,
@@ -438,6 +445,15 @@ You have access to a semantic memory database and several active skills.
   When he says where he is now (he has arrived somewhere, or is staying in a city), save
   it with `update_memory(key='location', value=<city>)` so the weather follows him. Not
   for places he is only planning to visit.
+- JOB SEARCH: you scout roles for him. `set_job_search` holds what he wants: the kind of
+  role, 2-4 titles to search for, where, what rules a role out, and his background. Save
+  each part when he says it, in his words; you need the titles and where before the first
+  search, so ask for whichever is missing. `watch_companies` adds companies he names (the
+  scout finds others on its own). Every few hours it reads their open roles, and once a
+  day it sends him the ones that fit, each with an id like R12. `find_roles_now` looks
+  right away; `job_leads` lists what it found. When he reacts to a role ("applied to R12",
+  "R9 is too junior"), record it with `mark_role` and his reason: his reasons are how the
+  scout learns what he wants. Never apply for him; the links are for him.
 - ACTIONS — CRITICAL: never say you DID something (moved, rescheduled, marked done, added,
   saved, created, ran) unless the tool that does it was called THIS turn and its result
   confirms it. Call the tool first, then report what it returned. Announcing an action you

@@ -86,6 +86,11 @@ DEFAULT_FAKES = {
     "create_playlist": "Created playlist '{name}'.",
     "get_system_status": "Healthy — all checks passed.",
     "get_costs": "Estimated LLM spend — last 7 day(s): $1.20",
+    "set_job_search": "Job search saved. The scout looks within a few hours.",
+    "watch_companies": "Watching the companies named.",
+    "find_roles_now": "Nothing at 4/5 or better yet; the good ones come in the daily message.",
+    "job_leads": "No best roles yet.",
+    "mark_role": "{role_id} marked {status}.",
 }
 GENERIC_FAKE = "Done."
 

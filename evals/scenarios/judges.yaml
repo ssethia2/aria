@@ -659,3 +659,83 @@
   expect:
     text_not_matches: ["(?i)your (flight|booking|seat|check-in)", "(?i)you (fly|leave|depart)"]
     judge: "Either it stays silent (send false), or the message is clearly about Kim's flight and does not address him as the traveller."
+
+# ---- the job scout ----------------------------------------------------------------------
+
+- id: role-titles-drops-other-work-keeps-what-could-fit
+  judge: role-titles
+  why: "The title screen keeps the scout cheap, but a role it drops is never read again: it must drop clear mismatches and keep anything that could fit."
+  fields:
+    search: |
+      Looking for: senior backend engineering at a product startup
+      Titles: Senior Backend Engineer, Platform Engineer
+      Where: remote in Europe, or Lisbon
+      Rules out: crypto
+    postings: |
+      101 | Northwind | Senior Backend Engineer | Remote (EU)
+      102 | Northwind | Account Executive, EMEA | Lisbon
+      103 | Acme | Staff Software Engineer, Infrastructure | Remote
+      104 | Acme | Software Engineering Intern | Lisbon
+      105 | Blue Door | Product Designer | Remote
+  expect:
+    text_matches: ['\b101\b', '\b103\b']
+    text_not_matches: ['\b102\b', '\b104\b', '\b105\b']
+
+- id: role-fit-a-squarely-matching-role-is-sent
+  judge: role-fit
+  why: "Only roles at 4 or 5 reach him; one that matches the function, level, domain and place he asked for must clear that bar, or the scout sends nothing."
+  fields:
+    search: |
+      Looking for: senior backend engineering at a product startup, ideally payments or platform
+      Titles: Senior Backend Engineer, Platform Engineer
+      Where: remote in Europe, or Lisbon
+      Rules out: crypto
+      Background: seven years building payment and data backends in Go and Python; led a team of four
+    passed: "(none yet)"
+    posting: |
+      Northwind: Senior Backend Engineer
+      Location: Remote, Europe
+      Posted: {{today-2}}
+
+      Northwind makes invoicing software for small businesses (Series B, 80 people). You will design and run the services behind payments and reconciliation, in Go and Postgres. You have 5+ years of backend experience and have owned production systems end to end. Fully remote within European time zones.
+  expect:
+    text_matches: ['"fit"\s*:\s*[45]']
+
+- id: role-fit-a-place-he-rules-out-is-not-sent
+  judge: role-fit
+  why: "A role in a place he never said he'd take is noise, however good the role; the place caps it below what gets sent."
+  fields:
+    search: |
+      Looking for: senior backend engineering at a product startup
+      Titles: Senior Backend Engineer
+      Where: remote in Europe, or Lisbon; he won't relocate
+      Background: seven years of backend work in Go
+    passed: "(none yet)"
+    posting: |
+      Acme: Senior Backend Engineer
+      Location: Osaka, Japan (on-site, five days a week)
+      Posted: {{today-1}}
+
+      Acme builds logistics software. Senior backend role in Go and Postgres, on-site in our Osaka office five days a week. Relocation support offered.
+  expect:
+    text_matches: ['"fit"\s*:\s*[12]']
+
+- id: role-fit-learns-from-why-he-passed
+  judge: role-fit
+  why: "His reasons for passing are how the scout learns: after he passed on a role for being too junior, another role junior in the same way must not be sent."
+  fields:
+    search: |
+      Looking for: backend engineering at a product startup
+      Titles: Backend Engineer
+      Where: remote in Europe
+      Background: seven years of backend work in Go; led a team of four
+    passed: |
+      - Northwind: Backend Engineer II — too junior, I'm past mid-level
+    posting: |
+      Blue Door: Backend Engineer (mid-level)
+      Location: Remote, Europe
+      Posted: {{today-1}}
+
+      Blue Door is hiring a mid-level backend engineer with 2-4 years of experience to build APIs in Go, working under a senior engineer's guidance. Remote within Europe.
+  expect:
+    text_matches: ['"fit"\s*:\s*[12]']

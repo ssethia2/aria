@@ -41,6 +41,7 @@ from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 
+import jobs as _jobs
 import matters as _matters
 from notify import send_telegram
 
@@ -1900,6 +1901,58 @@ class NetflixMonitor(Monitor):
 
 # Every background judge: its prompt and the tier it runs on. `ask` reads this, and so do
 # the judge evals (evals/scenarios/judges.yaml) and `python3 -m evals --replay`.
+class JobScoutMonitor(Monitor):
+    """Scouts open roles that fit what he's looking for (jobs.py). Every few hours a pass
+    reads the watched boards and judges what is new, on a thread of its own: a pass reads
+    dozens of boards and asks a model about each new role, and the tick that runs his
+    reminders must not wait on it. Once a day, from 9 AM, the roles that fit go to him in
+    one message. He asked for these, so it is a report, not a nudge."""
+
+    SCOUT_EVERY = timedelta(hours=3)
+    DISCOVER_EVERY = timedelta(days=2)
+    SEND_FROM, SEND_UNTIL = 9, 21
+
+    def __init__(self, interval_seconds=1800, now_fn=None, spawn=None):
+        super().__init__(name="job-scout", interval_seconds=interval_seconds)
+        self.now_fn = now_fn or datetime.now
+        self.spawn = spawn or self._thread
+        self._running = None
+
+    @staticmethod
+    def _thread(fn, *args):
+        t = threading.Thread(target=fn, args=args, daemon=True, name="job-scout")
+        t.start()
+        return t
+
+    def _scout(self, discover: bool):
+        try:
+            print(f"[job-scout] {_jobs.run(discover_boards=discover)}")
+        except Exception as e:
+            print(f"[job-scout] pass failed: {e}")
+
+    def check(self, state: dict) -> list:
+        if not _jobs.ready():
+            return []
+        now = self.now_fn()
+        last = state.get("scouted")
+        busy = self._running is not None and getattr(self._running, "is_alive", lambda: False)()
+        if not busy and (not last or now - datetime.fromisoformat(last) >= self.SCOUT_EVERY):
+            found = state.get("discovered")
+            discover = not found or now - datetime.fromisoformat(found) >= self.DISCOVER_EVERY
+            state["scouted"] = now.isoformat(timespec="minutes")
+            if discover:
+                state["discovered"] = state["scouted"]
+            self._running = self.spawn(self._scout, discover)
+        today = now.date().isoformat()
+        if state.get("sent") == today or not (self.SEND_FROM <= now.hour < self.SEND_UNTIL):
+            return []
+        text = _jobs.report()
+        if not text:
+            return []
+        state["sent"] = today
+        return [Notification(text)]
+
+
 JUDGES = {
     "email-screen": (EmailDigestMonitor.SCREEN_PROMPT, "light"),
     "email-proof": (EmailDigestMonitor.PROOF_PROMPT, "light"),
@@ -1912,6 +1965,8 @@ JUDGES = {
     "reflection": (ReflectionMonitor.PROMPT, "light"),
     "weekly-reflection": (WeeklyReflectionMonitor.PROMPT, "light"),
     "matters": (_matters.UPDATE_PROMPT, "light"),
+    "role-titles": (_jobs.TITLES_PROMPT, "light"),
+    "role-fit": (_jobs.FIT_PROMPT, "light"),
 }
 
 
@@ -2054,7 +2109,8 @@ def default_engine(notify_fn=send_telegram) -> ProactiveEngine:
     return ProactiveEngine(
         monitors=[CommitmentMonitor(), EmailDigestMonitor(), MomentMonitor(), ChaseMonitor(),
                   InsightMonitor(), ReflectionMonitor(), WeeklyReflectionMonitor(),
-                  ReplyResolveMonitor(), NetflixMonitor(), HealthMonitor(), HeartbeatMonitor()],
+                  ReplyResolveMonitor(), NetflixMonitor(), HealthMonitor(), HeartbeatMonitor(),
+                  JobScoutMonitor()],
         notify_fn=notify_fn,
     )
 

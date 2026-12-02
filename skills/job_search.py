@@ -1,0 +1,74 @@
+"""The chat side of the job scout (jobs.py): what he's looking for, which companies to
+watch, what it found, and what he thinks of each role."""
+from typing import List, Optional
+
+from langchain_core.tools import tool
+
+import jobs
+
+
+@tool
+def set_job_search(roles: str = "", titles: Optional[List[str]] = None, where: str = "",
+                   avoid: str = "", background: str = "") -> str:
+    """Save what he is looking for in his job search; the scout finds roles by it. Only
+    the fields you pass change, so save each part as he says it, in his words.
+
+    Args:
+        roles: the kind of role: function, level, domain, kind of company.
+        titles: 2-4 job titles to search for, e.g. ["Senior Backend Engineer", "Platform Engineer"].
+        where: places and work arrangements he'd take, e.g. "NYC or remote in the US".
+        avoid: what rules a role out, e.g. "no crypto; not on-site five days a week".
+        background: his experience in a few lines, for judging fit.
+    Call with nothing to see what is saved."""
+    s = jobs.set_search(roles=roles, titles=titles, where=where, avoid=avoid,
+                        background=background)
+    out = "Job search:\n" + jobs.render_search(s)
+    missing = [k for k in ('titles', 'where') if not s.get(k)]
+    if missing:
+        return out + f"\nStill missing: {' and '.join(missing)}. Ask him before you look."
+    return out + "\nThe scout looks within a few hours; find_roles_now looks right away."
+
+
+@tool
+def watch_companies(add: Optional[List[str]] = None, stop: Optional[List[str]] = None) -> str:
+    """Companies whose open roles the scout should watch (add), or stop watching (stop).
+    It finds each company's public job board and reads it every few hours. Companies he
+    hasn't named are found on their own; use this for the ones he names."""
+    lines = [jobs.watch(c) for c in add or [] if c.strip()]
+    lines += [jobs.unwatch(c) for c in stop or [] if c.strip()]
+    return "\n".join(lines) or "Name at least one company."
+
+
+@tool
+def find_roles_now() -> str:
+    """Look for roles that fit right now, instead of waiting for the scout's daily
+    message: searches for companies, reads their boards and judges what's new. Takes a
+    minute or two. Returns the roles that fit, with ids like R12."""
+    result = jobs.run(discover_boards=True, fit_limit=8)
+    if result.get('busy'):
+        return "Already looking; the roles that fit come in the daily message, or ask again in a few minutes."
+    if not result.get('ready'):
+        return "Nothing to search by yet: ask him what roles he wants (set_job_search) first."
+    found = jobs.report()
+    if found:
+        return found
+    return (f"Nothing at 4/5 or better yet. This pass: {result['found_boards']} new companies "
+            f"found, {result['new_roles']} new postings, {result['kept']} past the title "
+            f"screen, {result['judged']} read in full. The rest are read over the next few "
+            f"hours, and the good ones come in the daily message.")
+
+
+@tool
+def job_leads(which: str = "best", limit: int = 10) -> str:
+    """Roles the scout has found. which: 'best' (fit 4-5, not yet acted on), 'maybe'
+    (fit 3), 'saved', 'applied' or 'passed'."""
+    return jobs.leads(which, limit)
+
+
+@tool
+def mark_role(role_id: str, status: str, reason: str = "") -> str:
+    """Record what he thinks of a role the scout found (ids like R12): 'saved'
+    (interested), 'applied', or 'passed' (not for him). Pass his reason whenever he gives
+    one ("too junior", "on-site only"): every reason he passes for teaches the scout what
+    he wants."""
+    return jobs.mark(role_id, status, reason)
