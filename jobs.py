@@ -458,8 +458,12 @@ def mark(role_id, status: str, reason: str = '') -> str:
     out = f"R{lead_id} ({row['company']}: {row['title']}) marked {status}."
     if status == 'applied':           # from here on it is an application he is in
         import applications
-        out += " " + applications.track(row['company'], row['title'], 'applied',
-                                        url=row['url'], lead_id=lead_id, source='scout')
+        try:
+            out += " " + applications.track(row['company'], row['title'], 'applied',
+                                            url=row['url'], lead_id=lead_id, source='scout')
+        except Exception as e:
+            out += (f" It isn't on his applications sheet yet ({e}); add it with "
+                    f"track_application.")
     return out
 
 

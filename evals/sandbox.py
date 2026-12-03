@@ -40,6 +40,7 @@ REAL_TOOLS = frozenset({
     "add_to_grocery_list", "view_grocery_list", "remove_from_grocery_list",
     "clear_grocery_list", "where_things_stand", "update_matter",
     "track_application", "my_applications",
+    "keep_table", "list_kept", "read_table", "add_rows", "update_rows", "remove_rows",
 })
 
 _HA_NOT_CONNECTED = ("Smart home isn't connected yet — set HA_URL and HA_TOKEN in .env "
@@ -92,6 +93,8 @@ DEFAULT_FAKES = {
     "find_roles_now": "Nothing at 4/5 or better yet; the good ones come in the daily message.",
     "job_leads": "No best roles yet.",
     "mark_role": "{role_id} marked {status}.",
+    "write_doc": "Created the doc '{title}': https://docs.google.com/document/d/example/edit",
+    "read_doc": "No doc called '{title}'. The docs you keep: none yet.",
 }
 GENERIC_FAKE = "Done."
 
@@ -177,6 +180,10 @@ class Sandbox:
         # Nothing an eval does is a real background decision.
         import decisions
         self._start(decisions, "LOG_PATH", os.path.join(d, "decisions.jsonl"))
+
+        # Never his Google Drive: with no token, tables are kept in the sandbox's database.
+        from skills import google_files
+        self._start(google_files, "TOKEN_PATH", os.path.join(d, "token_files.json"))
 
         # Subscription brain: throwaway session state, no Telegram alerts, fresh fallback.
         from pathlib import Path

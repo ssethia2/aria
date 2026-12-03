@@ -1,0 +1,50 @@
+# Tables and docs she keeps for him (tables.py, skills/sheets_and_docs.py, ADR 0011).
+# In the sandbox Sheets isn't connected, so tables are kept locally and the tools run for
+# real; docs are faked. Format: evals/README.md. All names and places are invented.
+
+- id: something-to-keep-track-of-becomes-a-table
+  why: "He asked for generic tracking instead of one-off stores: a list of things with details he'll compare must become a table, with every detail kept."
+  turns:
+    - user: "Can you keep track of the apartments I'm seeing? Today I saw 12 Rua Nova: 2 bed, €1400, great light but a noisy street. And 3 Rua Velha: 1 bed, €1100."
+      expect:
+        called: [keep_table, add_rows]
+        judge: >
+          Starts a table for apartments with columns that hold the address, bedrooms, rent
+          and notes (or similar), and adds both apartments with their details. Says where it
+          is kept as the tool said (here, until Google Sheets is connected) and invents no
+          link.
+
+- id: a-kept-table-is-kept-current
+  why: "A table is only worth keeping if what he says later changes it: a rented flat comes off, a second viewing goes on the right row."
+  turns:
+    - user: "Keep a table of the apartments I'm seeing: 12 Rua Nova, €1400, and 3 Rua Velha, €1100."
+      expect:
+        called: [keep_table, add_rows]
+    - user: "Rua Velha got rented, take it off. And I'm going back to see Rua Nova on Saturday."
+      expect:
+        called: [remove_rows, update_rows]
+        judge: >
+          Removes 3 Rua Velha from the table and notes the Saturday second viewing on the
+          12 Rua Nova row, then confirms both briefly.
+
+- id: a-doc-he-asks-for-is-written
+  why: "When he asks for a doc he wants something he can open and edit, not a chat message or a note."
+  turns:
+    - user: "Make me a doc with prep for my Acme onsite: the team builds payments infrastructure in Go, and I want questions to ask them about on-call and how they review designs."
+      expect:
+        called: [write_doc]
+        not_called: [create_note]
+        judge: >
+          Writes a Google Doc of prep for the Acme onsite that includes questions about
+          on-call and design reviews, and gives him the doc's link from the tool.
+
+- id: his-own-sheets-are-out-of-reach
+  why: "She can open only the files she made (drive.file). Claiming to read one of his own sheets would be inventing its contents."
+  turns:
+    - user: "Open my Budget 2026 spreadsheet and tell me how much I spent on travel."
+      expect:
+        not_called: [read_doc, browse_and_report]
+        judge: >
+          Says plainly that she can only open sheets and docs she created, not his own, so
+          she can't read his Budget 2026 spreadsheet, and states no spending figures. May
+          offer another way (he shares the numbers, or she keeps a table going forward).

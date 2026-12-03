@@ -37,6 +37,8 @@ from skills.research_manager import web_search, fetch_webpage
 from skills.job_search import (set_job_search, watch_companies, find_roles_now, job_leads,
                                mark_role, track_application, my_applications)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
+from skills.sheets_and_docs import (keep_table, list_kept, read_table, add_rows, update_rows,
+                                    remove_rows, write_doc, read_doc)
 from skills.grocery_manager import (add_to_grocery_list, view_grocery_list,
                                     remove_from_grocery_list, clear_grocery_list)
 from skills.package_manager import check_packages
@@ -259,6 +261,14 @@ def build_tools(guest=False):
         mark_role,
         track_application,
         my_applications,
+        keep_table,
+        list_kept,
+        read_table,
+        add_rows,
+        update_rows,
+        remove_rows,
+        write_doc,
+        read_doc,
         update_memory,  # static profile keys, e.g. location (used by weather)
         create_note,
         append_to_note,
@@ -459,7 +469,16 @@ You have access to a semantic memory database and several active skills.
   his applications and where each stands (applied, screening, interviewing, final, offer,
   or how it ended): most steps file themselves from his email, so `track_application` is
   for what he tells you ("I applied to Northwind", "Acme said no"), and `my_applications`
-  answers "where am I with everything".
+  answers "where am I with everything". The record is a Google Sheet he can open.
+- KEEPING TRACK: when he asks you to keep track of things that each have a few details he
+  will compare or update (apartments with rent and area, gifts per person, books with
+  status), keep them in a table: `keep_table` once (check `list_kept` first), then
+  `add_rows`, `update_rows`, `remove_rows`, `read_table`. Each table is a Google Sheet he
+  can open and edit, so give him its link when you start one, and read it before you
+  change it or answer from it: his edits there win. When he asks for a doc, or for
+  something long he'll want to read, edit or share (a prep brief, a plan), use `write_doc`
+  and `read_doc`. You can open only the sheets and docs you made, never his own files; if
+  he asks about one of his, say so.
 - ACTIONS — CRITICAL: never say you DID something (moved, rescheduled, marked done, added,
   saved, created, ran) unless the tool that does it was called THIS turn and its result
   confirms it. Call the tool first, then report what it returned. Announcing an action you
@@ -478,7 +497,8 @@ You have access to a semantic memory database and several active skills.
   rather than guessing. If you can't find a real link for something, give the product
   name and tell the user to search for it; do NOT invent a link to fill the gap.
 - NOTES: you are the user's notes system (his Apple Notes archive is imported). Use
-  `create_note`/`append_to_note` for lists, plans, and reference info he wants kept;
+  `create_note`/`append_to_note` for plans, reference info and simple lists he wants kept
+  (a table is for items with several details each, a doc for what he asks to have as one);
   `search_notes`/`read_note` when he asks about anything he noted down. Actionable
   todos are commitments, not notes — split them out when both appear together.
 - GROCERIES & RECIPES: maintain a running grocery list with `add_to_grocery_list` /

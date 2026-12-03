@@ -93,16 +93,22 @@ def track_application(company: str, role: str = "", phase: str = "applied",
             (final round or onsite) | offer | rejected | withdrawn (he pulled out) |
             declined (he turned down an offer) | accepted.
         note: anything worth keeping, in his words ("referred by Kim", "range 180-200k")."""
-    return applications.track(company, role, phase, note)
+    try:
+        return applications.track(company, role, phase, note)
+    except Exception as e:
+        return f"Not saved: the applications sheet couldn't be reached ({e}). Try again shortly."
 
 
 @tool
 def my_applications(which: str = "open") -> str:
     """His job applications and where each one stands. which: 'open' (in progress, by
-    phase, with each one's next step), 'ended', 'all', or an id like A3 for that one's
-    history."""
+    stage, with each one's next step), 'ended', 'all', or an id like A3 for that one's
+    history. The record is a Google Sheet he can open (its link is at the end)."""
     try:
         applications.adopt_once()
     except Exception as e:
         print(f"[applications] adopting what's under way failed: {e}")
-    return applications.render(which)
+    try:
+        return applications.render(which)
+    except Exception as e:
+        return f"The applications sheet couldn't be reached ({e}). Try again shortly."

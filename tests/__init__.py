@@ -114,6 +114,7 @@ def _redirect():
         "memory": {"SCRATCHPAD_PATH": "daily_scratchpad.txt",
                    "CONVERSATION_PATH": "daily_conversation.jsonl"},
         "skills.commitment_manager": {"DB_PATH": "aria_calendar.db"},
+        "skills.google_files": {"TOKEN_PATH": "token_files.json"},
     }
     for module_name, paths in targets.items():
         try:
