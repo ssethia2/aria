@@ -11,6 +11,7 @@ from unittest.mock import patch
 import applications as apps
 import jobs
 import matters
+import tables
 from skills import commitment_manager as cm
 
 NOW = datetime(2026, 12, 2, 10, 0)
@@ -28,15 +29,26 @@ class _Store(unittest.TestCase):
         self._d.start()
         self._me = patch("moments.my_name", return_value="Jo Park")
         self._me.start()
+        self._gf = patch("skills.google_files.connected", return_value=False)
+        self._gf.start()                       # Sheets not connected: tables are kept here
 
     def tearDown(self):
+        self._gf.stop()
         self._me.stop()
         self._d.stop()
         self._p.stop()
 
     def _apps(self):
-        with apps.closing(apps._conn()) as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM job_applications ORDER BY id")]
+        """The record as the code reads it, with each row's matter and scouted role."""
+        links = apps._links()
+        out = []
+        for a in apps._apps(apps._table()):
+            link = links.get(a["id"], {})
+            out.append(a | {"matter_id": link.get("matter_id"), "lead_id": link.get("lead_id")})
+        return out
+
+    def _sheet(self):
+        return tables.table(apps.TABLE).rows()
 
 
 class TestWhatHeSays(_Store):
@@ -49,10 +61,10 @@ class TestWhatHeSays(_Store):
 
     def test_his_word_can_move_it_back_and_reopen_it(self):
         apps.track("Acme", "Backend Engineer", "rejected", now=NOW)
-        self.assertIsNotNone(self._apps()[0]["closed_at"])
+        self.assertEqual(self._sheet()[0]["Stage"], "Rejected")
         self.assertIn("interviewing (was rejected)",
                       apps.track("Acme", "Backend Engineer", "interviewing", now=NOW))
-        self.assertIsNone(self._apps()[0]["closed_at"])
+        self.assertEqual(self._sheet()[0]["Stage"], "Interviewing")
 
     def test_a_different_role_at_the_same_company_is_its_own(self):
         apps.track("Acme", "Backend Engineer", now=NOW)
@@ -62,7 +74,7 @@ class TestWhatHeSays(_Store):
     def test_notes_are_kept_and_phases_checked(self):
         apps.track("Acme", note="referred by Kim", now=NOW)
         self.assertIn("still applied, noted", apps.track("Acme", note="range 180k", now=NOW))
-        self.assertEqual(self._apps()[0]["note"], "referred by Kim; range 180k")
+        self.assertEqual(self._sheet()[0]["Notes"], "referred by Kim; range 180k")
         self.assertIn("phase must be one of", apps.track("Acme", phase="maybe"))
         self.assertEqual(apps.phase_of("Final Round"), "final")
         self.assertEqual(apps.phase_of("onsite"), "final")
@@ -77,7 +89,7 @@ class TestWhatHeSays(_Store):
         out = jobs.mark(f"R{cur.lastrowid}", "applied")
         self.assertIn("Tracking A1 Acme — Platform Engineer: applied", out)
         self.assertEqual(self._apps()[0]["lead_id"], cur.lastrowid)
-        self.assertEqual(self._apps()[0]["url"], "https://jobs.example/1")
+        self.assertEqual(self._sheet()[0]["Posting"], "https://jobs.example/1")
 
 
 class TestWhatHisMailShows(_Store):
@@ -125,7 +137,7 @@ class TestWhatHisMailShows(_Store):
             self.assertEqual(apps.adopt_once(now=NOW), 0)
         ask.assert_called_once()
         self.assertEqual((self._apps()[0]["phase"], self._apps()[0]["matter_id"]), ("final", mid))
-        self.assertTrue(self._apps()[0]["applied_on"].startswith("2026-11-20"))
+        self.assertEqual(self._sheet()[0]["Applied"], "2026-11-20")
 
 
 class TestWhatHeSees(_Store):
@@ -138,7 +150,7 @@ class TestWhatHeSees(_Store):
         text = apps.render("open", now=NOW)
         self.assertTrue(text.startswith("2 in progress (1 applied, 1 interviewing), 1 ended."))
         self.assertLess(text.index("Interviewing:"), text.index("Applied:"))
-        self.assertIn("next: Acme proposes onsite dates — their move", text)
+        self.assertIn("next: Acme proposes onsite dates — their move, not his", text)
         self.assertIn("no word in 30 days", text)
         self.assertNotIn("Blue Door", text)
         self.assertIn("Blue Door: rejected", apps.render("ended", now=NOW))

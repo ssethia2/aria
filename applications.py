@@ -1,24 +1,32 @@
 """His job applications and where each one stands.
 
-The scout (jobs.py) finds roles; this keeps the ones he went for. An application is a
-company, a role, and its phase on one ladder:
+The scout (jobs.py) finds roles; this keeps the ones he went for. Each application has a
+stage on one ladder:
 
     applied → screening → interviewing → final → offer
     and how it ended: rejected | withdrawn | declined | accepted
 
+The record is a table she keeps (tables.py): a Google Sheet called "Job applications" that
+he can open, sort and edit, one row per application:
+
+    ID | Company | Role | Stage | Applied | Stage since | Next step | Posting | Notes
+
+She reads it fresh every time, so what he changes there is what she knows, and a row he adds
+by hand gets an ID and is tracked from then on. The plumbing he has no use for stays here in
+aria_calendar.db: which matter and which scouted role each application came from
+(application_links), how its stage moved (application_events), and changes held while
+Google wasn't answering (application_held).
+
 Most of it keeps itself. The matters judge (matters.py) reads every email, and when one is a
 step in his own application (a "we received your application", a recruiter asking for
-times, a rejection) it names the company, the role and the phase; `from_mail` files that
-here, linked to the matter that holds the rest of the story (the newest step, whose move,
-the next date). Mail only moves an application forward or ends it, so a late automatic
-receipt never undoes an interview. What he says in chat (`track`) sets it outright, and a
-role from the scout that he marks applied starts one (jobs.mark). Processes already in
-motion before this existed are picked out of his matters once (`adopt_once`, judge
-"applications-adopt").
+times, a rejection) it names the company, the role and the stage; `from_mail` files that,
+linked to the matter that holds the newest step and whose move it is. Mail only moves an
+application forward or ends it, so a late automatic receipt never undoes an interview. What
+he says in chat (`track`) sets it outright, and a role from the scout that he marks applied
+starts one (jobs.mark). Processes already in motion when the record began are picked out of
+his matters once (`adopt_once`, judge "applications-adopt").
 
-Stored beside his commitments in aria_calendar.db (tables job_applications,
-job_application_events).
-    python3 applications.py          # his applications, by phase
+    python3 applications.py          # his applications, by stage
 """
 import json
 import re
@@ -27,18 +35,26 @@ import sys
 from contextlib import closing
 from datetime import datetime, timedelta
 
+import tables
+
+TABLE = "Job applications"
+COLUMNS = ['ID', 'Company', 'Role', 'Stage', 'Applied', 'Stage since', 'Next step', 'Posting',
+           'Notes']
+
 LADDER = ('applied', 'screening', 'interviewing', 'final', 'offer')
 ENDINGS = ('rejected', 'withdrawn', 'declined', 'accepted')
 PHASES = LADDER + ENDINGS
 _SAY = {'applied': 'Applied', 'screening': 'Screening', 'interviewing': 'Interviewing',
         'final': 'Final round', 'offer': 'Offer', 'rejected': 'Rejected',
-        'withdrawn': 'Withdrew', 'declined': 'Declined the offer', 'accepted': 'Accepted'}
+        'withdrawn': 'Withdrew', 'declined': 'Declined offer', 'accepted': 'Accepted'}
 _ALIASES = {'final round': 'final', 'onsite': 'final', 'on-site': 'final',
             'interview': 'interviewing', 'interviews': 'interviewing', 'screen': 'screening',
             'recruiter screen': 'screening', 'phone screen': 'screening',
-            'rejection': 'rejected', 'withdrew': 'withdrawn', 'offered': 'offer'}
+            'rejection': 'rejected', 'withdrew': 'withdrawn', 'offered': 'offer',
+            'declined offer': 'declined', 'declined the offer': 'declined'}
 QUIET_DAYS = 21              # applied with no word this long: say so
 RECENT_ENDED_DAYS = 30       # an ended application still matches news this long
+MAX_HELD = 200
 
 # Mail names a company in many ways ("Acme", "Acme, Inc.", "Acme Labs").
 _NOT_THE_NAME = {'inc', 'llc', 'ltd', 'limited', 'co', 'corp', 'corporation', 'company',
@@ -73,28 +89,23 @@ def _conn():
     from skills import commitment_manager
     conn = commitment_manager._conn()
     conn.row_factory = sqlite3.Row
-    conn.execute('''CREATE TABLE IF NOT EXISTS job_applications (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        company TEXT NOT NULL,
-        role TEXT,
-        url TEXT,
-        phase TEXT NOT NULL,
-        lead_id INTEGER,          -- the scout's role (job_leads), when it found it
+    conn.execute('''CREATE TABLE IF NOT EXISTS application_links (
+        app TEXT PRIMARY KEY,     -- A3
         matter_id INTEGER,        -- the matter the mail about it is folded into
-        applied_on TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        closed_at TEXT,
-        note TEXT)''')
-    conn.execute('''CREATE TABLE IF NOT EXISTS job_application_events (
+        lead_id INTEGER)''')      # the scout's role (job_leads), when it found it
+    conn.execute('''CREATE TABLE IF NOT EXISTS application_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        app_id INTEGER NOT NULL,
+        app TEXT NOT NULL,
         at TEXT NOT NULL,
         phase TEXT,
         source TEXT NOT NULL,     -- chat | scout | mail | seed
-        ref TEXT,                 -- the email ids, for mail
-        detail TEXT)''')
-    conn.execute('''CREATE TABLE IF NOT EXISTS job_application_meta (
+        ref TEXT)''')             # the email ids, for mail
+    conn.execute('''CREATE TABLE IF NOT EXISTS application_meta (
         key TEXT PRIMARY KEY, value TEXT)''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS application_held (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        args TEXT NOT NULL,
+        at TEXT NOT NULL)''')
     return conn
 
 
@@ -102,13 +113,17 @@ def _stamp(now: datetime = None) -> str:
     return (now or datetime.now()).isoformat(timespec='seconds')
 
 
+def _date(now: datetime = None) -> str:
+    return (now or datetime.now()).date().isoformat()
+
+
 def _day(stamp: str, now: datetime = None) -> str:
     """'today', 'yesterday', 'tomorrow', or 'Mon Nov 30': said plainly, so no reader has
     to work it out."""
     try:
-        d = datetime.fromisoformat(stamp[:19]).date()
+        d = datetime.fromisoformat(str(stamp)[:19]).date()
     except (TypeError, ValueError):
-        return '?'
+        return str(stamp or '?')
     ago = ((now or datetime.now()).date() - d).days
     if ago in (-1, 0, 1):
         return {-1: 'tomorrow', 0: 'today', 1: 'yesterday'}[ago]
@@ -137,50 +152,153 @@ def _same_role(a: str, b: str) -> bool:
     return not wa or not wb or wa <= wb or wb <= wa
 
 
-def _match(conn, company: str, role: str = '', now: datetime = None):
+def _label(company, role) -> str:
+    return f"{company} — {role}" if role else company
+
+
+# ---- the record ----------------------------------------------------------------------------
+
+def _meta(key, value=None):
+    with closing(_conn()) as conn:
+        if value is None:
+            row = conn.execute("SELECT value FROM application_meta WHERE key = ?",
+                               (key,)).fetchone()
+            return row['value'] if row else None
+        conn.execute("INSERT OR REPLACE INTO application_meta (key, value) VALUES (?, ?)",
+                     (key, str(value)))
+        conn.commit()
+
+
+def _table():
+    tbl = tables.make_table(TABLE, COLUMNS, purpose="his job applications (kept by "
+                            "applications.py)", choices={'Stage': [_SAY[p] for p in PHASES]})
+    if not _meta('moved_v1'):
+        _move_v1(tbl)
+    return tbl
+
+
+def _move_v1(tbl):
+    """The first record was a table here (job_applications); carry it into the sheet with
+    the same ids, links and history."""
+    with closing(_conn()) as conn:
+        old = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND "
+                           "name = 'job_applications'").fetchone()
+        rows = conn.execute("SELECT * FROM job_applications ORDER BY id").fetchall() if old else []
+        events = conn.execute("SELECT * FROM job_application_events ORDER BY id").fetchall() \
+            if rows else []
+    if rows:
+        tbl.add([{'ID': f"A{r['id']}", 'Company': r['company'], 'Role': r['role'] or '',
+                  'Stage': _SAY.get(r['phase'], r['phase']), 'Applied': r['applied_on'][:10],
+                  'Stage since': (r['closed_at'] or r['updated_at'])[:10],
+                  'Posting': r['url'] or '', 'Notes': r['note'] or ''} for r in rows])
+        with closing(_conn()) as conn:
+            conn.executemany("INSERT OR REPLACE INTO application_links VALUES (?, ?, ?)",
+                             [(f"A{r['id']}", r['matter_id'], r['lead_id']) for r in rows])
+            conn.executemany("INSERT INTO application_events (app, at, phase, source, ref) "
+                             "VALUES (?, ?, ?, ?, ?)",
+                             [(f"A{e['app_id']}", e['at'], e['phase'], e['source'], e['ref'])
+                              for e in events])
+            conn.commit()
+        _meta('last_id', max(r['id'] for r in rows))
+    _meta('moved_v1', _stamp())
+
+
+def _next_id(apps) -> str:
+    seen = [int(a['id'][1:]) for a in apps if re.fullmatch(r'A\d+', a['id'])]
+    n = max(seen + [int(_meta('last_id') or 0)]) + 1
+    _meta('last_id', n)
+    return f"A{n}"
+
+
+def _app(row: dict) -> dict:
+    return {'id': row.get('ID', '').strip(), 'company': row.get('Company', '').strip(),
+            'role': row.get('Role', '').strip(), 'stage': row.get('Stage', '').strip(),
+            'phase': phase_of(row.get('Stage')), 'applied': row.get('Applied', '').strip(),
+            'since': row.get('Stage since', '').strip(), 'next': row.get('Next step', '').strip(),
+            'url': row.get('Posting', '').strip(), 'note': row.get('Notes', '').strip()}
+
+
+def _apps(tbl) -> list:
+    """Every application in the record. A row he added by hand gets an ID here."""
+    apps = [_app(r) for r in tbl.rows()]
+    for a in apps:
+        if not a['id'] and a['company']:
+            a['id'] = _next_id(apps)
+            tbl.update({'ID': '', 'Company': a['company'], 'Role': a['role']}, {'ID': a['id']})
+            if not a['since']:
+                tbl.update({'ID': a['id']}, {'Stage since': _date()})
+    return [a for a in apps if a['id']]
+
+
+def _links() -> dict:
+    with closing(_conn()) as conn:
+        return {r['app']: dict(r) for r in conn.execute("SELECT * FROM application_links")}
+
+
+def _link(app_id, matter_id=None, lead_id=None):
+    with closing(_conn()) as conn:
+        conn.execute("INSERT INTO application_links (app, matter_id, lead_id) VALUES (?, ?, ?) "
+                     "ON CONFLICT(app) DO UPDATE SET "
+                     "matter_id = COALESCE(excluded.matter_id, matter_id), "
+                     "lead_id = COALESCE(excluded.lead_id, lead_id)",
+                     (app_id, matter_id, lead_id))
+        conn.commit()
+
+
+def _log(app_id, phase, source, ref=None, now=None):
+    with closing(_conn()) as conn:
+        conn.execute("INSERT INTO application_events (app, at, phase, source, ref) "
+                     "VALUES (?, ?, ?, ?, ?)", (app_id, _stamp(now), phase, source, ref))
+        conn.commit()
+
+
+def _ended(a: dict) -> bool:
+    return a['phase'] in ENDINGS
+
+
+def _match(apps: list, company: str, role: str = '', now: datetime = None):
     """The application this news is about: same company and a compatible role, open or
-    ended in the last month; the most recently moved one when several fit."""
+    ended in the last month; an open one first."""
     key = _key(company)
     if not key:
         return None
-    since = _stamp((now or datetime.now()) - timedelta(days=RECENT_ENDED_DAYS))
-    rows = conn.execute("SELECT * FROM job_applications WHERE closed_at IS NULL "
-                        "OR closed_at >= ? ORDER BY closed_at IS NOT NULL, updated_at DESC",
-                        (since,)).fetchall()
-    for r in rows:
-        if _key(r['company']) == key and _same_role(r['role'], role):
-            return r
-    return None
+    cutoff = _date((now or datetime.now()) - timedelta(days=RECENT_ENDED_DAYS))
+    fits = [a for a in apps if _key(a['company']) == key and _same_role(a['role'], role)
+            and (not _ended(a) or a['since'] >= cutoff)]
+    open_ones = [a for a in fits if not _ended(a)]
+    if open_ones:
+        return max(open_ones, key=lambda a: a['since'])
+    return max(fits, key=lambda a: a['since']) if fits else None
 
 
-def _log(conn, app_id, phase, source, ref=None, detail=None, now=None):
-    conn.execute("INSERT INTO job_application_events (app_id, at, phase, source, ref, detail) "
-                 "VALUES (?, ?, ?, ?, ?, ?)",
-                 (app_id, _stamp(now), phase, source, ref,
-                  json.dumps(detail, ensure_ascii=False) if detail else None))
+def _new_row(app_id, company, role, phase, now, url='', note='', next_step='') -> dict:
+    return {'ID': app_id, 'Company': company.strip()[:80], 'Role': (role or '').strip()[:120],
+            'Stage': _SAY[phase], 'Applied': _date(now), 'Stage since': _date(now),
+            'Next step': next_step, 'Posting': url or '', 'Notes': (note or '').strip()[:300]}
 
 
-def _create(conn, company, role, phase, source, *, url=None, lead_id=None, matter_id=None,
-            note=None, ref=None, now=None) -> int:
-    cur = conn.execute(
-        "INSERT INTO job_applications (company, role, url, phase, lead_id, matter_id, "
-        "applied_on, updated_at, closed_at, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (company.strip()[:80], (role or '').strip()[:120] or None, url or None, phase,
-         lead_id, matter_id, _stamp(now), _stamp(now),
-         _stamp(now) if phase in ENDINGS else None, (note or '').strip()[:300] or None))
-    _log(conn, cur.lastrowid, phase, source, ref, {'started': True}, now)
-    return cur.lastrowid
+# ---- held changes ----------------------------------------------------------------------------
+
+def _hold(args: dict):
+    with closing(_conn()) as conn:
+        if conn.execute("SELECT count(*) FROM application_held").fetchone()[0] < MAX_HELD:
+            conn.execute("INSERT INTO application_held (args, at) VALUES (?, ?)",
+                         (json.dumps(args), _stamp()))
+            conn.commit()
 
 
-def _set_phase(conn, row, phase, source, ref=None, now=None):
-    conn.execute("UPDATE job_applications SET phase = ?, updated_at = ?, closed_at = ? "
-                 "WHERE id = ?", (phase, _stamp(now),
-                                  _stamp(now) if phase in ENDINGS else None, row['id']))
-    _log(conn, row['id'], phase, source, ref, {'was': row['phase']}, now)
-
-
-def _label(company, role) -> str:
-    return f"{company} — {role}" if role else company
+def _replay_held():
+    """Changes from his mail that came while Google wasn't answering, in order."""
+    with closing(_conn()) as conn:
+        held = conn.execute("SELECT id, args FROM application_held ORDER BY id").fetchall()
+    for h in held:
+        args = json.loads(h['args'])
+        if args.get('now'):
+            args['now'] = datetime.fromisoformat(args['now'])
+        _from_mail(**args)                  # raises if Google is still away: try next time
+        with closing(_conn()) as conn:
+            conn.execute("DELETE FROM application_held WHERE id = ?", (h['id'],))
+            conn.commit()
 
 
 # ---- how it changes ----------------------------------------------------------------------
@@ -188,95 +306,120 @@ def _label(company, role) -> str:
 def track(company: str, role: str = '', phase: str = 'applied', note: str = '',
           url: str = '', lead_id: int = None, source: str = 'chat', now: datetime = None) -> str:
     """What he says about an application: start one, or set where it stands (his word is
-    final, so this may also move it back)."""
+    final, so this may also move it back). Raises tables.Unavailable when Google doesn't
+    answer; nothing is written then."""
     company = (company or '').strip()
     if not company:
         return "Which company?"
     got = phase_of(phase)
     if not got:
         return f"phase must be one of: {', '.join(PHASES)}."
-    with closing(_conn()) as conn:
-        row = _match(conn, company, role, now)
-        if row is not None and row['closed_at'] and got in LADDER and source != 'chat':
-            row = None      # a role he applied to again after it ended: a new try. In
+    tbl = _table()
+    apps = _apps(tbl)
+    row = _match(apps, company, role, now)
+    if row is not None and _ended(row) and got in LADDER and source != 'chat':
+        row = None          # a role he applied to again after it ended: a new try. In
                             # chat it is him correcting the ending, so it reopens.
-        if row is None:
-            app_id = _create(conn, company, role, got, source, url=url, lead_id=lead_id,
-                             note=note, now=now)
-            conn.commit()
-            return f"Tracking A{app_id} {_label(company, role)}: {_SAY[got].lower()}."
-        sets, values = [], []
-        if role and not row['role']:
-            sets.append("role = ?"), values.append(role.strip()[:120])
-        if url and not row['url']:
-            sets.append("url = ?"), values.append(url)
-        if lead_id and not row['lead_id']:
-            sets.append("lead_id = ?"), values.append(lead_id)
-        if note:
-            joined = "; ".join(x for x in (row['note'], note.strip()) if x)[-300:]
-            sets.append("note = ?"), values.append(joined)
-        if sets:
-            conn.execute(f"UPDATE job_applications SET {', '.join(sets)}, updated_at = ? "
-                         "WHERE id = ?", values + [_stamp(now), row['id']])
-        was = row['phase']
-        if got != was:
-            _set_phase(conn, row, got, source, now=now)
-        conn.commit()
+    if row is None:
+        app_id = _next_id(apps)
+        tbl.add([_new_row(app_id, company, role, got, now, url, note)])
+        _link(app_id, lead_id=lead_id)
+        _log(app_id, got, source, now=now)
+        return f"Tracking {app_id} {_label(company, role)}: {_SAY[got].lower()}."
+    changes = {}
+    if role and not row['role']:
+        changes['Role'] = role.strip()[:120]
+    if url and not row['url']:
+        changes['Posting'] = url
+    if note:
+        changes['Notes'] = "; ".join(x for x in (row['note'], note.strip()) if x)[-300:]
+    was = row['phase']
+    if got != was:
+        changes.update({'Stage': _SAY[got], 'Stage since': _date(now)})
+        if got in ENDINGS:
+            changes['Next step'] = ''
+    if changes:
+        tbl.update({'ID': row['id']}, changes)
+    if lead_id:
+        _link(row['id'], lead_id=lead_id)
+    if got != was:
+        _log(row['id'], got, source, now=now)
     name = _label(row['company'], row['role'] or role)
     if got == was:
-        return f"A{row['id']} {name}: still {_SAY[got].lower()}" + (", noted." if note else ".")
-    return f"A{row['id']} {name}: {_SAY[got].lower()} (was {_SAY[was].lower()})."
+        return f"{row['id']} {name}: still {_SAY[got].lower()}" + (", noted." if note else ".")
+    return f"{row['id']} {name}: {_SAY[got].lower()} (was {(_SAY.get(was) or row['stage']).lower()})."
 
 
 def from_mail(matter_id, company: str, role: str, phase: str, ref: str = None,
               source: str = 'mail', now: datetime = None):
-    """File what the matters judge read in his mail. Mail only moves an application forward
-    or ends it. Returns a line for the decision record, or None when nothing changed."""
-    got = phase_of(phase)
-    company = (company or '').strip()
-    if not got or not company:
+    """File what the matters judge read in his mail. Returns a line for the decision record,
+    or None when the stage didn't change. When Google doesn't answer, the change is held
+    and filed on the next use."""
+    if not phase_of(phase) or not (company or '').strip():
         return None
-    with closing(_conn()) as conn:
-        row = None
-        if matter_id:
-            row = conn.execute("SELECT * FROM job_applications WHERE matter_id = ? "
-                               "ORDER BY id DESC", (matter_id,)).fetchone()
-        if row is None:
-            row = _match(conn, company, role, now)
-        if row is not None and row['closed_at']:
-            if got in ENDINGS:
-                return None                     # already over; a second "no" is no news
-            row = None                          # under way again: a new try
-        if row is None:
-            app_id = _create(conn, company, role, got, source, matter_id=matter_id, ref=ref,
-                             now=now)
-            conn.commit()
-            return f"application A{app_id} {_label(company, role)}: {got} (new)"
-        if matter_id and row['matter_id'] != matter_id:
-            conn.execute("UPDATE job_applications SET matter_id = ? WHERE id = ?",
-                         (matter_id, row['id']))
-        if role and not row['role']:
-            conn.execute("UPDATE job_applications SET role = ? WHERE id = ?",
-                         (role.strip()[:120], row['id']))
-        forward = got in ENDINGS or LADDER.index(got) > LADDER.index(row['phase'])
-        if got == row['phase'] or not forward:
-            conn.commit()
-            return None
-        _set_phase(conn, row, got, source, ref, now)
-        conn.commit()
-    return f"application A{row['id']} {_label(row['company'], row['role'] or role)}: " \
-           f"{row['phase']} → {got}"
+    args = {'matter_id': matter_id, 'company': company, 'role': role, 'phase': phase,
+            'ref': ref, 'source': source, 'now': now.isoformat() if now else None}
+    try:
+        _replay_held()
+        return _from_mail(matter_id, company, role, phase, ref, source, now)
+    except (tables.Unavailable, tables.NotConnected) as e:
+        _hold(args)
+        return f"application news held, Google didn't answer: {e}"
+
+
+def _from_mail(matter_id, company, role, phase, ref=None, source='mail', now=None):
+    got, company = phase_of(phase), company.strip()
+    tbl = _table()
+    apps = _apps(tbl)
+    links = _links()
+    row = None
+    if matter_id:
+        mine = {app for app, link in links.items() if link['matter_id'] == matter_id}
+        row = next((a for a in apps if a['id'] in mine), None)
+    if row is None:
+        row = _match(apps, company, role, now)
+    if row is not None and _ended(row):
+        if got in ENDINGS:
+            return None                         # already over; a second "no" is no news
+        row = None                              # under way again: a new try
+    nxt = '' if got in ENDINGS else _matter_next(matter_id, now, for_sheet=True)
+    if row is None:
+        app_id = _next_id(apps)
+        tbl.add([_new_row(app_id, company, role, got, now, next_step=nxt)])
+        _link(app_id, matter_id=matter_id)
+        _log(app_id, got, source, ref, now)
+        return f"application {app_id} {_label(company, role)}: {got} (new)"
+    if matter_id and links.get(row['id'], {}).get('matter_id') != matter_id:
+        _link(row['id'], matter_id=matter_id)
+    changes = {}
+    if role and not row['role']:
+        changes['Role'] = role.strip()[:120]
+    if nxt and nxt != row['next']:
+        changes['Next step'] = nxt
+    forward = got in ENDINGS or not row['phase'] or \
+        LADDER.index(got) > LADDER.index(row['phase'])
+    moved = forward and got != row['phase']
+    if moved:
+        changes.update({'Stage': _SAY[got], 'Stage since': _date(now)})
+        if got in ENDINGS:
+            changes['Next step'] = ''
+    if changes:
+        tbl.update({'ID': row['id']}, changes)
+    if not moved:
+        return None
+    _log(row['id'], got, source, ref, now)
+    return f"application {row['id']} {_label(row['company'], row['role'] or role)}: " \
+           f"{row['phase'] or row['stage']} → {got}"
 
 
 def adopt_once(now: datetime = None) -> int:
     """Once: file the application processes already in his matters, so the record starts
     with what is under way, not only what comes after. Returns how many it filed."""
     import matters
-    with closing(_conn()) as conn:
-        if conn.execute("SELECT 1 FROM job_application_meta WHERE key = 'adopted'").fetchone():
-            return 0
-        linked = {r[0] for r in conn.execute(
-            "SELECT matter_id FROM job_applications WHERE matter_id IS NOT NULL")}
+    if _meta('adopted'):
+        return 0
+    tbl = _table()
+    linked = {link['matter_id'] for link in _links().values() if link['matter_id']}
     live = [m for m in matters.open_matters() if m['id'] not in linked and not m.get('owner')]
     filed = 0
     if live:
@@ -289,30 +432,23 @@ def adopt_once(now: datetime = None) -> int:
                 mid = int(str(item.get('matter')).lstrip('Mm#'))
             except (AttributeError, TypeError, ValueError):
                 continue
-            if mid in by_id and from_mail(mid, item.get('company'), item.get('role') or '',
-                                          item.get('phase'), source='seed', now=now):
+            if mid in by_id and _from_mail(mid, item.get('company') or '', item.get('role') or '',
+                                           item.get('phase'), source='seed', now=now):
                 filed += 1
-                _date_from_matter(by_id[mid])
-    with closing(_conn()) as conn:
-        conn.execute("INSERT OR REPLACE INTO job_application_meta (key, value) "
-                     "VALUES ('adopted', ?)", (_stamp(now),))
-        conn.commit()
+                app = next(a for a, link in _links().items() if link['matter_id'] == mid)
+                m = by_id[mid]           # it dates from its mail, not from today
+                tbl.update({'ID': app}, {'Applied': m['created_at'][:10],
+                                         'Stage since': m['updated_at'][:10]})
+    _meta('adopted', _stamp(now))
     return filed
-
-
-def _date_from_matter(m: dict):
-    """An adopted application dates from its matter (its first email), not from today."""
-    with closing(_conn()) as conn:
-        conn.execute("UPDATE job_applications SET applied_on = ?, updated_at = ? "
-                     "WHERE matter_id = ?",
-                     (m['created_at'].replace(' ', 'T'), m['updated_at'].replace(' ', 'T'),
-                      m['id']))
-        conn.commit()
 
 
 # ---- what he sees -------------------------------------------------------------------------
 
-def _matter_next(matter_id, now: datetime = None) -> str:
+def _matter_next(matter_id, now: datetime = None, for_sheet: bool = False) -> str:
+    """The linked matter's next step and whose move it is. For the brain, whose move says
+    "the user's" outright (a bare "his" was read as the recruiter's). For the sheet, which
+    he reads, it says "your", and the date stays a date: "tomorrow" would go stale there."""
     if not matter_id:
         return ''
     try:
@@ -324,71 +460,89 @@ def _matter_next(matter_id, now: datetime = None) -> str:
         return ''
     nxt = m.get('next_step') or ''
     if m.get('next_date'):
-        nxt += f" ({_day(m['next_date'], now)})"
-    whose = {'his': "his move", 'theirs': "their move"}.get(m.get('move'))
+        nxt += f" ({m['next_date'][:10] if for_sheet else _day(m['next_date'], now)})"
+    whose = ({'his': "your move", 'theirs': "their move"} if for_sheet else
+             {'his': "the user's move", 'theirs': "their move, not his"}).get(m.get('move'))
     return f"{nxt} — {whose}" if nxt and whose else nxt
 
 
-def _line(r, now: datetime) -> str:
-    if r['phase'] == 'applied':
-        text = f"A{r['id']} {_label(r['company'], r['role'])}, applied {_day(r['applied_on'], now)}"
-        quiet = (now - datetime.fromisoformat(r['applied_on'][:19])).days
+def _line(a: dict, links: dict, now: datetime) -> str:
+    if a['phase'] == 'applied':
+        text = f"{a['id']} {_label(a['company'], a['role'])}, applied {_day(a['applied'], now)}"
+        try:
+            quiet = (now.date() - datetime.fromisoformat(a['since'] or a['applied']).date()).days
+        except ValueError:
+            quiet = 0
         if quiet >= QUIET_DAYS:
             text += f": no word in {quiet} days"
     else:
-        text = f"A{r['id']} {_label(r['company'], r['role'])}, since {_day(r['updated_at'], now)}"
-    nxt = _matter_next(r['matter_id'], now)
+        text = f"{a['id']} {_label(a['company'], a['role'])}, since {_day(a['since'], now)}"
+    nxt = _matter_next(links.get(a['id'], {}).get('matter_id'), now) or a['next']
     if nxt:
         text += f"\n   next: {nxt}"
-    if r['note']:
-        text += f"\n   note: {r['note']}"
+    if a['note']:
+        text += f"\n   note: {a['note']}"
     return text
 
 
 def render(which: str = 'open', now: datetime = None) -> str:
-    """'open' (by phase, furthest along first), 'ended', 'all', or one id like A3."""
+    """'open' (by stage, furthest along first), 'ended', 'all', or one id like A3. Raises
+    tables.Unavailable when Google doesn't answer."""
     now = now or datetime.now()
     which = (which or 'open').strip().lower()
+    try:
+        _replay_held()
+    except (tables.Unavailable, tables.NotConnected):
+        pass
+    tbl = _table()
     if re.fullmatch(r'a?#?\d+', which):
-        return history(int(which.lstrip('a#')))
+        return history(f"A{which.lstrip('a#')}", tbl)
     if which not in ('open', 'ended', 'all'):
         return "which must be open, ended, all, or an id like A3."
-    with closing(_conn()) as conn:
-        rows = conn.execute("SELECT * FROM job_applications ORDER BY updated_at DESC").fetchall()
-    live = [r for r in rows if not r['closed_at']]
-    ended = [r for r in rows if r['closed_at']]
-    if not rows:
+    apps = _apps(tbl)
+    where = f"\n\n(The record is {tbl.where})"
+    if not apps:
         return ("No applications on record yet. They're added when he tells you he applied, "
-                "when he marks a scouted role applied, and from his email.")
-    counts = ", ".join(f"{sum(r['phase'] == p for r in live)} {_SAY[p].lower()}"
-                       for p in LADDER if any(r['phase'] == p for r in live))
+                "when he marks a scouted role applied, and from his email." + where)
+    links = _links()
+    live = [a for a in apps if not _ended(a)]
+    ended = [a for a in apps if _ended(a)]
+    counts = ", ".join(f"{sum(a['phase'] == p for a in live)} {_SAY[p].lower()}"
+                       for p in LADDER if any(a['phase'] == p for a in live))
     out = [f"{len(live)} in progress" + (f" ({counts})" if counts else "")
            + f", {len(ended)} ended."]
     if which in ('open', 'all'):
         for phase in reversed(LADDER):
-            group = [r for r in live if r['phase'] == phase]
+            group = sorted((a for a in live if a['phase'] == phase),
+                           key=lambda a: a['since'], reverse=True)
             if group:
-                out.append(f"\n{_SAY[phase]}:\n" + "\n".join(_line(r, now) for r in group))
+                out.append(f"\n{_SAY[phase]}:\n" + "\n".join(_line(a, links, now)
+                                                              for a in group))
+        other = [a for a in live if not a['phase']]
+        if other:
+            out.append("\nOther:\n" + "\n".join(f"{a['id']} {_label(a['company'], a['role'])}: "
+                                                f"{a['stage'] or 'no stage'}" for a in other))
     if which in ('ended', 'all'):
         out.append("\nEnded:\n" + ("\n".join(
-            f"A{r['id']} {_label(r['company'], r['role'])}: {_SAY[r['phase']].lower()} "
-            f"{_day(r['closed_at'], now)}" for r in ended) or "(none)"))
-    return "\n".join(out)
+            f"{a['id']} {_label(a['company'], a['role'])}: {_SAY[a['phase']].lower()} "
+            f"{_day(a['since'], now)}" for a in ended) or "(none)"))
+    return "\n".join(out) + where
 
 
-def history(app_id: int) -> str:
+def history(app_id: str, tbl=None) -> str:
+    a = next((x for x in _apps(tbl or _table()) if x['id'].lower() == app_id.lower()), None)
+    if not a:
+        return f"No application {app_id}."
     with closing(_conn()) as conn:
-        r = conn.execute("SELECT * FROM job_applications WHERE id = ?", (app_id,)).fetchone()
-        steps = conn.execute("SELECT at, phase, source FROM job_application_events "
-                             "WHERE app_id = ? ORDER BY id", (app_id,)).fetchall()
-    if not r:
-        return f"No application A{app_id}."
-    lines = [f"A{r['id']} {_label(r['company'], r['role'])}: {_SAY[r['phase']].lower()}"]
+        steps = conn.execute("SELECT at, phase, source FROM application_events "
+                             "WHERE app = ? ORDER BY id", (a['id'],)).fetchall()
+    link = _links().get(a['id'], {})
+    lines = [f"{a['id']} {_label(a['company'], a['role'])}: {a['stage'].lower()}"]
     lines += [f"   {_day(s['at'])}: {_SAY.get(s['phase'], s['phase']).lower()} "
               f"(from {'his email' if s['source'] in ('mail', 'seed') else 'him'})"
               for s in steps]
-    for label, value in (('next', _matter_next(r['matter_id'])), ('posting', r['url']),
-                         ('note', r['note'])):
+    for label, value in (('next', _matter_next(link.get('matter_id')) or a['next']),
+                         ('posting', a['url']), ('note', a['note'])):
         if value:
             lines.append(f"   {label}: {value}")
     return "\n".join(lines)

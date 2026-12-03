@@ -68,6 +68,13 @@ ssh aria systemctl status aria@owner
 The Mac stays the development machine: tests and evals run there, against sandboxes.
 Its own state files are a stale snapshot from the day of the move.
 
+A Google sign-in needs a browser, so it happens on the Mac and the token is copied up. For
+Sheets and Docs (ADR 0011):
+```bash
+python3 auth_google.py --files                       # on the Mac: browser sign-in
+rsync --chmod=F600 --rsync-path="sudo -u owner rsync" token_files.json aria:/home/owner/aria/
+```
+
 ## Rollback to the Mac
 
 ```bash
