@@ -22,8 +22,8 @@ load_dotenv()
 
 
 def greeting(now=None) -> str:
-    """By his clock, not the schedule's: a briefing pinned to his home timezone can land
-    in his evening when he travels."""
+    """By the user's clock, not the schedule's: a briefing pinned to the user's home timezone can land
+    in the user's evening when the user travels."""
     hour = (now or datetime.now().astimezone()).hour
     if 5 <= hour < 12:
         return "☀️ Good morning!"
@@ -80,7 +80,7 @@ def main():
             reminders.append({'task': f"🗓 {line}"})
     except Exception as e:
         print(f"Calendar fetch for briefing failed: {e}")
-    # Don't list as due what his mail or calendar show is already handled.
+    # Don't list as due what the user's mail or calendar show is already handled.
     try:
         from engine import reconcile
         for note in reconcile():

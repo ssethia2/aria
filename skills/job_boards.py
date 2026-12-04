@@ -2,7 +2,7 @@
 
 Most companies post through Greenhouse, Lever or Ashby, and all three publish each
 company's open roles as public JSON made for careers pages: no key, no login, current to
-the hour. A search engine is used only to find *which* companies list roles like his
+the hour. A search engine is used only to find *which* companies list roles like the user's
 (`boards_in`); what is open always comes from here, so a stale search result can never
 surface a role that has closed.
 

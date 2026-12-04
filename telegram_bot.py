@@ -348,8 +348,8 @@ def see_photo(file_id: str, mime: str, caption: str) -> str:
 
 
 def read_document(doc: dict, caption: str) -> str:
-    """A PDF or text file he sent, as the agent-facing text (documents.py). Raises
-    documents.Unreadable, with a message for him, for a file it can't read."""
+    """A PDF or text file the user sent, as the agent-facing text (documents.py). Raises
+    documents.Unreadable, with a message for them, for a file it can't read."""
     name, mime = doc.get("file_name") or "file", doc.get("mime_type") or ""
     if not documents.readable(mime, name):
         raise documents.Unreadable("I can read photos, PDFs and text files, but not that "

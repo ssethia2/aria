@@ -1,12 +1,12 @@
-"""Tables and docs she keeps for him.
+"""Tables and docs she keeps for them.
 
-A table is rows with named columns: his job applications (applications.py), or anything he
+A table is rows with named columns: their job applications (applications.py), or anything the user
 asks her to keep track of ("apartments I've seen", "gifts to get"). Each is a Google Sheet
-she created (skills/google_files.py), so he can open it, sort it, add columns and edit it.
-She reads it fresh every time, so his edits win. Until Google Sheets is connected a table
+she created (skills/google_files.py), so the user can open it, sort it, add columns and edit it.
+She reads it fresh every time, so their edits win. Until Google Sheets is connected a table
 is kept here, and it moves to a new sheet the first time it is used after that.
 
-Rows are found by their values, never by position, so his sorting and inserting can't send
+Rows are found by their values, never by position, so their sorting and inserting can't send
 a change to the wrong row. A doc is a Google Doc she wrote (a prep brief, a plan); docs need
 Google, so there is no local copy.
 
@@ -41,7 +41,7 @@ def _conn():
         columns TEXT NOT NULL DEFAULT '[]',
         choices TEXT NOT NULL DEFAULT '{}',
         purpose TEXT,
-        status TEXT NOT NULL DEFAULT 'live',   -- live | gone (he deleted it)
+        status TEXT NOT NULL DEFAULT 'live',   -- live | gone (the user deleted it)
         created_at TEXT NOT NULL)''')
     conn.execute('''CREATE TABLE IF NOT EXISTS kept_rows (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -158,7 +158,7 @@ class Table:
             values = self._remote(gf.read_sheet)
             if values:
                 header = [h.strip() for h in values[0]]
-                if header and header != self.columns:         # he renamed or added columns
+                if header and header != self.columns:         # the user renamed or added columns
                     self.columns = header
                     with closing(_conn()) as conn:
                         conn.execute("UPDATE kept_files SET columns = ? WHERE id = ?",

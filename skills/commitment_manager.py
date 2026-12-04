@@ -36,11 +36,11 @@ def _scope():
     return "tenant = ?", [get_current_user()]
 
 # 'waiting_on' is the one kind that is someone ELSE's move: a reply, a document or a
-# decision he is owed.
+# decision the user is owed.
 VALID_KINDS = {'reply_owed', 'deadline', 'people_date', 'promise', 'waiting_on'}
 
-# Where an item came from decides how hard it is held. 'chat': he asked for it, so it is
-# firm. 'email' (read off incoming mail) and 'sent' (read off mail he sent) were picked up
+# Where an item came from decides how hard it is held. 'chat': the user asked for it, so it is
+# firm. 'email' (read off incoming mail) and 'sent' (read off mail the user sent) were picked up
 # by the background side on its own: soft, they lapse when nothing happens.
 SOFT_SOURCES = {'email', 'sent'}
 
@@ -249,7 +249,7 @@ def snooze(commitment_id, until_date):
 def reopen(commitment_id):
     """Reopen a done/dropped commitment — the honest fix for a mistaken completion
     (keeps id + history instead of re-adding a lookalike). Returns the description,
-    or None if the id doesn't exist or is already open. Only he brings one back, so it
+    or None if the id doesn't exist or is already open. Only the user brings one back, so it
     comes back firm: one reopened as soft was let go again within the hour."""
     pred, sp = _scope()
     conn = _conn()
@@ -569,8 +569,8 @@ def add_commitment(description: str, kind: str = 'promise', who: str = None,
         description: What needs to happen (e.g. "Reply to Rohan", "Renew passport",
             "Check in with HubSpot on my PERM filing").
         kind: One of 'reply_owed', 'deadline', 'people_date', 'promise', or 'waiting_on'
-            (something someone ELSE owes him: he's waiting on their reply, a document, a
-            decision; set `who`, and describe what he's waiting for).
+            (something someone ELSE owes the user: the user is waiting on their reply, a document, a
+            decision; set `who`, and describe what the user is waiting for).
         who: The person/org involved, if any.
         due_date_iso: Due date YYYY-MM-DD (compute from "tomorrow"/"Friday"). For a
             recurring reminder this is the FIRST occurrence. Omit if genuinely undated.
@@ -633,14 +633,14 @@ def list_commitments(include_upcoming_only: bool = False, config: RunnableConfig
                 continue
             seen.add(c['id'])
             (waiting if c['kind'] == 'waiting_on' else lines).append(format_line(c))
-        out = "Open commitments:\n" + ("\n".join(lines) or "(none of his own)")
+        out = "Open commitments:\n" + ("\n".join(lines) or "(none of their own)")
         if waiting:
-            out += ("\n\nWaiting on others (their move, not his):\n" + "\n".join(waiting))
-        if tok is None:          # owner only: it reads his mail and calendar
+            out += ("\n\nWaiting on others (their move, not the user's):\n" + "\n".join(waiting))
+        if tok is None:          # owner only: it reads their mail and calendar
             import situation
             around = situation.describe([c for c in items if c['id'] in seen])
             if around:
-                out += ("\n\nWhat his mail and calendar already show (the other moving parts "
+                out += ("\n\nWhat their mail and calendar already show (the other moving parts "
                         "of these items; read them before calling anything outstanding):\n"
                         + around)
         return out

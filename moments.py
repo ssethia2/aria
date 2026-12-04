@@ -1,21 +1,21 @@
 """Moments — the anticipation layer of Aria's proactivity engine.
 
 The engine's monitors react to what already happened: new mail, a commitment coming
-due. Moments look AHEAD. Each timed thing on his calendar (a meeting, a flight, a
+due. Moments look AHEAD. Each timed thing on the user's calendar (a meeting, a flight, a
 reservation) is a moment with touchpoints, the times worth speaking relative to it:
 an hour before a meeting, the day before a flight, the morning after an interview.
 
 At a touchpoint the engine does the legwork BEFORE saying anything (the pattern Muse
 and Instinct share: come back with the work done, not a question). It reads the email
 thread with the people involved, finds open commitments to them, and puts the time in
-his timezone. Then a judge (engine.MomentMonitor) decides whether any of that adds
+the user's timezone. Then a judge (engine.MomentMonitor) decides whether any of that adds
 something beyond Google's own reminder, and writes at most one message.
 
 Adding a kind of moment means adding a classifier branch and a TOUCHPOINTS entry; the
 prep, judgment, quiet-hours timing and the engine's shared gate come with it.
 
-Reads his personal calendar only: events that exist only on the shared calendar are
-his girlfriend's (standing rule), not his.
+Reads the user's personal calendar only: events that exist only on the shared calendar are
+the other person's (standing rule), not the user's.
 """
 import json
 import os
@@ -56,7 +56,7 @@ class Moment:
     start: datetime                  # timezone-aware
     end: datetime
     event_tz: str = None             # the invite's own timezone, e.g. 'America/New_York'
-    people: list = field(default_factory=list)   # [{"name", "email"}], him excluded
+    people: list = field(default_factory=list)   # [{"name", "email"}], the user excluded
     location: str = ""
     link: str = ""                   # the video-call link Google attached, if any
     description: str = ""
@@ -79,9 +79,9 @@ _identity = {}
 
 
 def my_name() -> str:
-    """His name and address (profile.json + his primary calendar's id), so that 'Sam Lee
-    and Acme' reduces to 'Acme' — and his surname, which the profile may not carry, doesn't
-    count as a distinctive word that matches every commitment with his name in it."""
+    """The user's name and address (profile.json + the user's primary calendar's id), so that 'Sam Lee
+    and Acme' reduces to 'Acme' — and the user's surname, which the profile may not carry, doesn't
+    count as a distinctive word that matches every commitment with the user's name in it."""
     if "me" in _identity:
         return _identity["me"]
     try:
@@ -137,7 +137,7 @@ def _declined(ev: dict) -> bool:
 
 def distinctive_words(text: str, me: str = "") -> list:
     """Title words that identify the thing ('Acme' in 'Interview with Acme'), minus
-    generic meeting words and his own name."""
+    generic meeting words and the user's own name."""
     mine = {w.lower() for w in re.findall(r"[A-Za-z]+", me)}
 
     def is_mine(w):   # 'mercer' is inside the address 'sammercer@…'
@@ -153,7 +153,7 @@ def distinctive_words(text: str, me: str = "") -> list:
 
 def from_events(items: list, me: str = "") -> list:
     """Calendar API events → moments. Skips all-day events (birthdays and the like are
-    the morning briefing's job), cancelled ones, and ones he declined."""
+    the morning briefing's job), cancelled ones, and ones the user declined."""
     moments = []
     for ev in items:
         start, end = ev.get("start", {}), ev.get("end", {})
@@ -192,7 +192,7 @@ def _merge_duplicates(moments: list, me: str) -> list:
 
 
 def upcoming(now: datetime, me: str = "") -> list:
-    """Moments from his personal calendar that could have a touchpoint around now:
+    """Moments from the user's personal calendar that could have a touchpoint around now:
     from a day back (the morning after) to three days out (the day before a flight)."""
     from skills.google_calendar import get_calendar_service
     service = get_calendar_service()
@@ -208,7 +208,7 @@ def upcoming(now: datetime, me: str = "") -> list:
 # ---- timing --------------------------------------------------------------------------
 
 def _local(now: datetime) -> datetime:
-    """`now` in his timezone: as given when it carries one, else the host's."""
+    """`now` in the user's timezone: as given when it carries one, else the host's."""
     return now if now.tzinfo else now.astimezone()
 
 
@@ -236,7 +236,7 @@ def _shift_out_of_quiet(t: datetime, deadline: datetime, min_lead: timedelta, qu
 
 def due_touchpoints(m: Moment, now: datetime, quiet=QUIET_HOURS) -> list:
     """The touchpoints of `m` whose time has come and not yet passed. All times are
-    compared in his local timezone (the host's), whatever zone the invite was set in."""
+    compared in the user's local timezone (the host's), whatever zone the invite was set in."""
     local = _local(now)
     start, end = m.start.astimezone(local.tzinfo), m.end.astimezone(local.tzinfo)
     due = []
@@ -303,7 +303,7 @@ def gather(m: Moment, me: str = "") -> dict:
     if query:
         # Calendar's own invite/update/cancel mails (they carry an .ics) only repeat the
         # event — and a cancelled version's Zoom link, read as "the latest", once nearly
-        # sent him to a dead meeting an hour before an interview.
+        # sent the user to a dead meeting an hour before an interview.
         if m.kind == "meeting":
             query = f"({query}) -filename:ics"
         try:

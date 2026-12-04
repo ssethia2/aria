@@ -150,7 +150,7 @@ class TestWhatHeSees(_Store):
         text = apps.render("open", now=NOW)
         self.assertTrue(text.startswith("2 in progress (1 applied, 1 interviewing), 1 ended."))
         self.assertLess(text.index("Interviewing:"), text.index("Applied:"))
-        self.assertIn("next: Acme proposes onsite dates — their move, not his", text)
+        self.assertIn("next: Acme proposes onsite dates — their move, not the user's", text)
         self.assertIn("no word in 30 days", text)
         self.assertNotIn("Blue Door", text)
         self.assertIn("Blue Door: rejected", apps.render("ended", now=NOW))
@@ -166,8 +166,8 @@ class TestWhatHeSees(_Store):
         apps.from_mail(None, "Acme", "", "screening", now=NOW)
         text = apps.render("A1")
         self.assertIn("A1 Acme — Backend Engineer: screening", text)
-        self.assertIn("applied (from him)", text)
-        self.assertIn("screening (from his email)", text)
+        self.assertIn("applied (from the user)", text)
+        self.assertIn("screening (from their email)", text)
         self.assertIn("No application A9", apps.render("A9"))
 
     def test_nothing_yet_says_how_they_get_added(self):

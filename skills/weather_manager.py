@@ -4,7 +4,7 @@ Location resolution: profile.json 'location' (a city name, geocoded once per
 call), then IP geolocation, then the city the machine's time zone is named for,
 taking the first whose time zone keeps the machine's clock (a VPN moves the IP,
 never the clock). On a server (clock.hosted()) the IP is skipped: it is the data
-centre's, and the clock is his saved one. Powers the get_weather tool and the morning
+centre's, and the clock is their saved one. Powers the get_weather tool and the morning
 briefing's lead line.
 """
 import os
@@ -42,10 +42,10 @@ def _local_zone() -> str:
 
 
 def _keeps_local_time(zone: str) -> bool:
-    """Whether a place keeps this machine's clock right now. The machine's zone follows him
-    (it is set from where he is) and a VPN never moves it; an IP lookup through a VPN does:
+    """Whether a place keeps this machine's clock right now. The machine's zone follows them
+    (it is set from where the user is) and a VPN never moves it; an IP lookup through a VPN does:
     abroad, a VPN's exit put the weather on another continent. A place an ocean away from
-    his clock is not where he is. Unknown zones are trusted."""
+    their clock is not where the user is. Unknown zones are trusted."""
     try:
         return (datetime.now(ZoneInfo(zone)).utcoffset()
                 == datetime.now().astimezone().utcoffset()) if zone else True
@@ -70,15 +70,15 @@ def unit_for(country_code: str) -> str:
 
 
 def _resolve_location():
-    """(lat, lon, place), the first that keeps his clock: the city he said he is in
-    (profile 'location'), then where his connection appears to be, then the city his time
-    zone is named for. A saved city he has since left is passed over by the same check."""
+    """(lat, lon, place), the first that keeps their clock: the city the user said the user is in
+    (profile 'location'), then where their connection appears to be, then the city their time
+    zone is named for. A saved city the user has since left is passed over by the same check."""
     city = (load_profile() or {}).get('location')
     if city:
         g = _geocode(city)
         if g and _keeps_local_time(g.get('timezone', '')):
             return g['latitude'], g['longitude'], g['name']
-    if not clock.hosted():           # a server's address is its data centre, not him
+    if not clock.hosted():           # a server's address is its data centre, not them
         try:
             r = requests.get('http://ip-api.com/json', timeout=10).json()
             if r.get('lat') is not None and _keeps_local_time(r.get('timezone', '')):
@@ -90,7 +90,7 @@ def _resolve_location():
     if g:
         return (g['latitude'], g['longitude'],
                 f"{g['name']} (going by your time zone; tell me your city for a closer forecast)")
-    raise RuntimeError("no location fits his time zone")
+    raise RuntimeError("no location fits their time zone")
 
 
 def fetch_weather_lines(days: int = 1):

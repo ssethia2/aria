@@ -164,14 +164,14 @@ class Sandbox:
         self._start(grocery_manager, "LIST_PATH", os.path.join(d, "grocery_list.json"))
         self._start(memory, "PROFILE_PATH", os.path.join(d, "profile.json"))
         # Every exchange is logged for nightly compaction: eval chats must never become
-        # his memories.
+        # their memories.
         self._start(memory, "CONVERSATION_PATH", os.path.join(d, "conversation.jsonl"))
         self._start(memory, "SCRATCHPAD_PATH", os.path.join(d, "scratchpad.txt"))
-        # Recall before each turn reads the scenario's memory, never his real store.
+        # Recall before each turn reads the scenario's memory, never their real store.
         self._start(memory, "recall", lambda message, n_results=5, min_words=2: str(
             self.overrides.get("search_memory", "")).strip())
         self._start(google_calendar, "CONFIG_PATH", os.path.join(d, "calendar_config.json"))
-        # list_commitments runs for real and would read his mail and calendar around each
+        # list_commitments runs for real and would read their mail and calendar around each
         # item: scenarios supply that picture ("situation" under tools) or get none.
         import situation
         self._start(situation, "describe", lambda commitments: str(
@@ -181,7 +181,7 @@ class Sandbox:
         import decisions
         self._start(decisions, "LOG_PATH", os.path.join(d, "decisions.jsonl"))
 
-        # Never his Google Drive: with no token, tables are kept in the sandbox's database.
+        # Never their Google Drive: with no token, tables are kept in the sandbox's database.
         from skills import google_files
         self._start(google_files, "TOKEN_PATH", os.path.join(d, "token_files.json"))
 

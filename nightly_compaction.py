@@ -65,8 +65,8 @@ is worth knowing later.
 Exception: persist an operational detail ONLY if it reveals something lasting
 (e.g. the same automation failing repeatedly, or a new recurring obligation).
 
-The conversations are his exchanges with you since the last compaction. From them,
-PERSIST what he told you or what you settled together that could matter later: plans,
+The conversations are the user's exchanges with you since the last compaction. From them,
+PERSIST what the user told you or what you settled together that could matter later: plans,
 bookings and itineraries, decisions, preferences, corrections to what you had wrong.
 Keep the specifics in the fact itself (dates, times, flight numbers, confirmation codes,
 places, who is involved), one fact per booking or leg, so a later search finds it whole.

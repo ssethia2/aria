@@ -298,7 +298,7 @@ def _first_json_object(text: str) -> dict:
 JUDGE_EXPECT = {"count", "items", "verdict", "text_matches", "text_not_matches", "judge"}
 _FIELD_DEFAULTS = {"rules": "(none)", "told": "(nothing in the last two days)", "recent": "",
                    "existing": "(none)", "calendar": "(nothing)", "commitments": "(none)",
-                   "situation": "(nothing in his mail or calendar about these)"}
+                   "situation": "(nothing in the user's mail or calendar about these)"}
 
 BACKGROUND_JUDGE_PROMPT = """You are grading ONE decision by a background judge inside Aria, a personal AI
 assistant, in a regression test. The judge was shown the material below and answered with

@@ -1,5 +1,5 @@
-"""The chat side of his job search: what he's looking for, which companies to watch, what
-the scout found and what he thinks of each role (jobs.py), and his applications and where
+"""The chat side of their job search: what the user is looking for, which companies to watch, what
+the scout found and what the user thinks of each role (jobs.py), and their applications and where
 each one stands (applications.py)."""
 from typing import List, Optional
 
@@ -12,31 +12,31 @@ import jobs
 @tool
 def set_job_search(roles: str = "", titles: Optional[List[str]] = None, where: str = "",
                    avoid: str = "", background: str = "") -> str:
-    """Save what he is looking for in his job search; the scout finds roles by it. Only
-    the fields you pass change, so save each part as he says it, in his words.
+    """Save what the user is looking for in their job search; the scout finds roles by it. Only
+    the fields you pass change, so save each part as the user says it, in their words.
 
     Args:
         roles: the kind of role: function, level, domain, kind of company.
         titles: 2-4 job titles to search for, e.g. ["Senior Backend Engineer", "Platform Engineer"].
-        where: places and work arrangements he'd take, e.g. "NYC or remote in the US".
+        where: places and work arrangements the user would take, e.g. "NYC or remote in the US".
         avoid: what rules a role out, e.g. "no crypto; not on-site five days a week".
-        background: his experience, for judging fit: roles, years, level, strongest
-            skills, in at most 10 lines. When he sends his résumé, summarize it here.
+        background: their experience, for judging fit: roles, years, level, strongest
+            skills, in at most 10 lines. When the user sends their résumé, summarize it here.
     Call with nothing to see what is saved."""
     s = jobs.set_search(roles=roles, titles=titles, where=where, avoid=avoid,
                         background=background)
     out = "Job search:\n" + jobs.render_search(s)
     missing = [k for k in ('titles', 'where') if not s.get(k)]
     if missing:
-        return out + f"\nStill missing: {' and '.join(missing)}. Ask him before you look."
+        return out + f"\nStill missing: {' and '.join(missing)}. Ask them before you look."
     return out + "\nThe scout looks within a few hours; find_roles_now looks right away."
 
 
 @tool
 def watch_companies(add: Optional[List[str]] = None, stop: Optional[List[str]] = None) -> str:
     """Companies whose open roles the scout should watch (add), or stop watching (stop).
-    It finds each company's public job board and reads it every few hours. Companies he
-    hasn't named are found on their own; use this for the ones he names."""
+    It finds each company's public job board and reads it every few hours. Companies the user
+    hasn't named are found on their own; use this for the ones the user names."""
     lines = [jobs.watch(c) for c in add or [] if c.strip()]
     lines += [jobs.unwatch(c) for c in stop or [] if c.strip()]
     return "\n".join(lines) or "Name at least one company."
@@ -51,7 +51,7 @@ def find_roles_now() -> str:
     if result.get('busy'):
         return "Already looking; the roles that fit come in the daily message, or ask again in a few minutes."
     if not result.get('ready'):
-        return "Nothing to search by yet: ask him what roles he wants (set_job_search) first."
+        return "Nothing to search by yet: ask them what roles the user wants (set_job_search) first."
     found = jobs.report()
     if found:
         return found
@@ -70,29 +70,29 @@ def job_leads(which: str = "best", limit: int = 10) -> str:
 
 @tool
 def mark_role(role_id: str, status: str, reason: str = "") -> str:
-    """Record what he thinks of a role the scout found (ids like R12): 'saved'
-    (interested), 'applied', or 'passed' (not for him). Pass his reason whenever he gives
-    one ("too junior", "on-site only"): every reason he passes for teaches the scout what
-    he wants."""
+    """Record what the user thinks of a role the scout found (ids like R12): 'saved'
+    (interested), 'applied', or 'passed' (not for them). Pass their reason whenever the user gives
+    one ("too junior", "on-site only"): every reason the user passes for teaches the scout what
+    the user wants."""
     return jobs.mark(role_id, status, reason)
 
 
 @tool
 def track_application(company: str, role: str = "", phase: str = "applied",
                       note: str = "") -> str:
-    """Record a job application he made, or news about one he's in: he applied somewhere,
+    """Record a job application the user made, or news about one the user is in: the user applied somewhere,
     has a recruiter call, is interviewing, reached the final round, got an offer or a no,
-    or pulled out. Most steps file themselves from his email; use this for what he tells
-    you, and when he corrects one. For a role the scout found (ids like R12) that he
+    or pulled out. Most steps file themselves from their email; use this for what the user tells
+    you, and when the user corrects one. For a role the scout found (ids like R12) that the user
     applied to, use mark_role instead.
 
     Args:
         company: the company hiring.
-        role: the job title, when he says it.
+        role: the job title, when the user says it.
         phase: applied | screening (a recruiter or first call) | interviewing | final
-            (final round or onsite) | offer | rejected | withdrawn (he pulled out) |
-            declined (he turned down an offer) | accepted.
-        note: anything worth keeping, in his words ("referred by Kim", "range 180-200k")."""
+            (final round or onsite) | offer | rejected | withdrawn (the user pulled out) |
+            declined (the user turned down an offer) | accepted.
+        note: anything worth keeping, in their words ("referred by Kim", "range 180-200k")."""
     try:
         return applications.track(company, role, phase, note)
     except Exception as e:
@@ -101,9 +101,9 @@ def track_application(company: str, role: str = "", phase: str = "applied",
 
 @tool
 def my_applications(which: str = "open") -> str:
-    """His job applications and where each one stands. which: 'open' (in progress, by
+    """Their job applications and where each one stands. which: 'open' (in progress, by
     stage, with each one's next step), 'ended', 'all', or an id like A3 for that one's
-    history. The record is a Google Sheet he can open (its link is at the end)."""
+    history. The record is a Google Sheet the user can open (its link is at the end)."""
     try:
         applications.adopt_once()
     except Exception as e:
