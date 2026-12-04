@@ -119,7 +119,11 @@ def check_briefing_today():
     at = morning_run.scheduled_for(now)
     if now - at < timedelta(hours=1):
         return OK, "briefing not due yet"
-    ok_ts = morning_run.load_state().get('last_ok_ts')
+    state = morning_run.load_state()
+    ok_ts = state.get('last_ok_ts')
+    reports = _p('reports')
+    if not state and not (os.path.isdir(reports) and os.listdir(reports)):
+        return OK, f"no briefing yet (a new install): the first goes out at {at + timedelta(days=1):%H:%M}"
     if ok_ts is None:        # installs from before the state file: the report is the signal
         report = _p('reports', f"daily_summary_{now.strftime('%Y-%m-%d')}.md")
         if os.path.exists(report):
