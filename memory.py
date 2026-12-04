@@ -59,7 +59,7 @@ ACTION_LOG_PREFIX = "[Aria proactive action"
 # Initialize ChromaDB correctly on first load
 chroma_client = None
 try:
-    # Chroma reports usage to its maker (PostHog) unless told not to. His memory store
+    # Chroma reports usage to its maker (PostHog) unless told not to. Their memory store
     # doesn't phone anyone.
     from chromadb.config import Settings
     chroma_client = chromadb.PersistentClient(path=DB_PATH,
@@ -105,7 +105,7 @@ def _add_memory(fact: str) -> str:
 
 def log_exchange(user_text: str, reply: str, when=None):
     """Keep one exchange with the owner for tonight's compaction. Before this, only what
-    she chose to add_memory outlived a session: a trip itinerary he walked her through,
+    she chose to add_memory outlived a session: a trip itinerary the user walked her through,
     flight numbers pasted in by hand, was gone two days later."""
     if is_guest() or not (user_text or "").strip():
         return
@@ -158,7 +158,7 @@ def recall(message: str, n_results: int = 5, min_words: int = 2) -> str:
     words = {w for w in re.findall(r"[a-z0-9]+", (message or "").lower()) if len(w) >= 4} - _STOP
     if len(words) < min_words:
         return ""
-    lines = [f"- [{ex.get('at', '?')}] he said: {ex.get('user', '')[:600]} / you said: "
+    lines = [f"- [{ex.get('at', '?')}] the user said: {ex.get('user', '')[:600]} / you said: "
              f"{ex.get('aria', '')[:600]}" for ex in _matching_exchanges(message, 2, min_hits=min(2, len(words)))]
     if collection is not None and embeddings is not None:
         try:

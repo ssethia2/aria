@@ -1,8 +1,8 @@
-"""Job scout: finds open roles that fit what he is looking for, and brings him the good ones.
+"""Job scout: finds open roles that fit what the user is looking for, and brings the user the good ones.
 
-He says what he wants (the kind of role, a few titles, where, what rules a role out, his
+The user says what the user wants (the kind of role, a few titles, where, what rules a role out, the user's
 background) and names companies. The scout also finds companies on its own: a web search
-of the hiring systems' sites for his titles turns up boards he never named. Every few hours
+of the hiring systems' sites for the user's titles turns up boards the user never named. Every few hours
 it reads each watched board (skills/job_boards.py) and judges what is new in two steps, so
 most postings are never read in full:
 
@@ -12,13 +12,13 @@ Both run on the light tier: on real boards about one posting in ten survives the
 and a stronger fit judge would have cost dollars a month for the same verdicts (the evals
 in evals/scenarios/judges.yaml pass on both).
 
-Once a day the roles at 4 or 5 go to him (JobScoutMonitor in engine.py), each with an id
-like R12. What he says back ("applied to R12", "R9 is too junior") is kept with the role
-(one he applied to becomes an application, tracked in applications.py), and every reason he gives for passing is shown to the fit judge from then on: that is how
-the scout learns what he wants.
+Once a day the roles at 4 or 5 go to the user (JobScoutMonitor in engine.py), each with an id
+like R12. What the user says back ("applied to R12", "R9 is too junior") is kept with the role
+(one the user applied to becomes an application, tracked in applications.py), and every reason the user gives for passing is shown to the fit judge from then on: that is how
+the scout learns what the user wants.
 
-Stored beside his commitments in aria_calendar.db (tables job_search, job_boards, job_leads).
-    python3 jobs.py              # what he's looking for, the boards watched, the best leads
+Stored beside the user's commitments in aria_calendar.db (tables job_search, job_boards, job_leads).
+    python3 jobs.py              # what the user is looking for, the boards watched, the best leads
 """
 import json
 import sqlite3
@@ -32,7 +32,7 @@ _LABELS = {'roles': 'Looking for', 'titles': 'Titles', 'where': 'Where',
            'avoid': 'Rules out', 'background': 'Background'}
 STATUSES = ('saved', 'applied', 'passed')
 
-FIT_TO_SEND = 4              # roles at this fit or better go to him
+FIT_TO_SEND = 4              # roles at this fit or better go to the user
 SEND_MAX = 6                 # per daily message; the rest wait for the next one
 TITLE_BATCH = 80             # postings per title-screen call
 TITLE_BATCHES_PER_RUN = 8
@@ -44,42 +44,42 @@ FOUND_GRACE_DAYS = 14
 TITLES_PROMPT = """You are screening job postings for one person by title and place alone, before
 anyone reads them.
 
-What he is looking for:
+What the user is looking for:
 {search}
 
 Postings (id | company | title | location):
 {postings}
 
-Keep every posting that could plausibly fit what he wants. Drop only the ones that clearly
-can't: a different function (sales for an engineer), a level far from his (an intern role
-for a senior person), or a place he rules out. When unsure, keep it: the next step reads the
+Keep every posting that could plausibly fit what the user wants. Drop only the ones that clearly
+can't: a different function (sales for an engineer), a level far from the user's (an intern role
+for a senior person), or a place the user rules out. When unsure, keep it: the next step reads the
 whole posting.
 
 Return ONLY JSON: {{"keep": ["<id>", ...]}}"""
 
-FIT_PROMPT = """You are judging one job posting for one person, as a sharp recruiter on his
-side. Most postings are not a fit, and a weak match sent to him wastes his time.
+FIT_PROMPT = """You are judging one job posting for one person, as a sharp recruiter on the user's
+side. Most postings are not a fit, and a weak match sent to the user wastes the user's time.
 
-What he is looking for:
+What the user is looking for:
 {search}
 
-Roles he passed on before, and why (learn from these; a role with the same problem is not a fit):
+Roles the user passed on before, and why (learn from these; a role with the same problem is not a fit):
 {passed}
 
 The posting:
 {posting}
 
 Score the fit from 1 to 5:
-5 = squarely what he asked for: function, level, domain and place all match
+5 = squarely what the user asked for: function, level, domain and place all match
 4 = a strong match with one soft gap
-3 = plausible, but with a real gap he would have to bend on
-2 = mostly not what he wants
-1 = not a fit, or it hits something he rules out
+3 = plausible, but with a real gap the user would have to bend on
+2 = mostly not what the user wants
+1 = not a fit, or it hits something the user rules out
 Judge only from what the posting says; never invent details about the company or role. A
-place or work arrangement he rules out caps the score at 2.
+place or work arrangement the user rules out caps the score at 2.
 
 Return ONLY JSON:
-{{"fit": <1-5>, "why": "<one plain sentence: what about this role matches what he wants>",
+{{"fit": <1-5>, "why": "<one plain sentence: what about this role matches what the user wants>",
 "concern": "<the main gap or catch, in a few words, or empty>"}}"""
 
 _run_lock = threading.Lock()
@@ -98,7 +98,7 @@ def _conn():
         company TEXT NOT NULL,
         ats TEXT NOT NULL,
         token TEXT NOT NULL,
-        origin TEXT NOT NULL,                   -- his | found
+        origin TEXT NOT NULL,                   -- 'his' (the user named it) | found
         status TEXT NOT NULL DEFAULT 'watching',  -- watching | muted
         added_at TEXT NOT NULL,
         checked_at TEXT,
@@ -113,7 +113,7 @@ def _conn():
         stage TEXT,           -- NULL unscreened | titles (kept) | dropped | judged
         fit INTEGER, why TEXT, concern TEXT,
         status TEXT NOT NULL DEFAULT 'new',     -- new | shown | saved | applied | passed | closed
-        note TEXT,            -- his words when he marked it
+        note TEXT,            -- the user's words when the user marked it
         updated_at TEXT)''')
     return conn
 
@@ -131,7 +131,7 @@ def _company_name(token: str) -> str:
     return ' '.join(w.capitalize() for w in token.replace('-', ' ').replace('_', ' ').split())
 
 
-# ---- what he is looking for ------------------------------------------------------------
+# ---- what the user is looking for ------------------------------------------------------------
 
 def get_search() -> dict:
     with closing(_conn()) as conn:
@@ -146,8 +146,8 @@ def ready(search: dict = None) -> bool:
 
 
 def set_search(**fields) -> dict:
-    """Merge in what he said; only the fields given change. A change to what counts as a
-    fit re-judges the roles not yet sent to him."""
+    """Merge in what the user said; only the fields given change. A change to what counts as a
+    fit re-judges the roles not yet sent to the user."""
     s = get_search()
     changed = False
     for key, value in fields.items():
@@ -191,7 +191,7 @@ def watch(company: str) -> str:
     hit = job_boards.find_board(company)
     if not hit:
         return (f"{company}: no public Greenhouse, Lever or Ashby board found; it may use "
-                f"another hiring system. Check its careers page with him.")
+                f"another hiring system. Check its careers page with the user.")
     ats, token, count = hit
     with closing(_conn()) as conn:
         conn.execute("INSERT INTO job_boards (company, ats, token, origin, added_at) "
@@ -211,8 +211,8 @@ def unwatch(company: str) -> str:
 
 
 def discover(search: dict) -> list:
-    """Boards with roles like his that it isn't watching yet, from a web search of the
-    hiring systems' sites for his titles. Returns the (ats, token) pairs it added."""
+    """Boards with roles like the user's that it isn't watching yet, from a web search of the
+    hiring systems' sites for the user's titles. Returns the (ats, token) pairs it added."""
     from skills import job_boards
     titles = search.get('titles') or []
     with closing(_conn()) as conn:
@@ -256,7 +256,7 @@ def _prune_found(conn):
 
 def collect() -> int:
     """Read every watched board; keep each role not seen before. A role that is no
-    longer listed is closed unless he has acted on it. Returns how many were new."""
+    longer listed is closed unless the user has acted on it. Returns how many were new."""
     from skills import job_boards
     added = 0
     with closing(_conn()) as conn:
@@ -383,7 +383,7 @@ def run(discover_boards: bool = False, fit_limit: int = FIT_PER_RUN) -> dict:
         _run_lock.release()
 
 
-# ---- what he sees, and what he says back -----------------------------------------------
+# ---- what the user sees, and what the user says back -----------------------------------------------
 
 def _line(r) -> str:
     where = f" ({r['location']})" if r['location'] else ""
@@ -397,7 +397,7 @@ def _line(r) -> str:
 
 def report() -> str:
     """The daily message: new roles at FIT_TO_SEND or better, best first. Marks them sent.
-    None when there is nothing new worth his time."""
+    None when there is nothing new worth the user's time."""
     with closing(_conn()) as conn:
         rows = conn.execute("SELECT * FROM job_leads WHERE status = 'new' AND stage = 'judged' "
                             "AND fit >= ? ORDER BY fit DESC, posted DESC", (FIT_TO_SEND,)).fetchall()
@@ -434,7 +434,7 @@ def leads(which: str = 'best', limit: int = 10) -> str:
     if not rows:
         out = f"No {which} roles yet."
     else:
-        out = "\n\n".join(_line(r) + (f"\n   He said: {r['note']}" if r['note'] else "")
+        out = "\n\n".join(_line(r) + (f"\n   The user said: {r['note']}" if r['note'] else "")
                           for r in rows)
     return out + f"\n\n(Watching {watching} companies; {waiting} new postings still to read.)"
 
@@ -456,19 +456,19 @@ def mark(role_id, status: str, reason: str = '') -> str:
                      (status, (reason or '').strip()[:300] or None, _now(), lead_id))
         conn.commit()
     out = f"R{lead_id} ({row['company']}: {row['title']}) marked {status}."
-    if status == 'applied':           # from here on it is an application he is in
+    if status == 'applied':           # from here on it is an application the user is in
         import applications
         try:
             out += " " + applications.track(row['company'], row['title'], 'applied',
                                             url=row['url'], lead_id=lead_id, source='scout')
         except Exception as e:
-            out += (f" It isn't on his applications sheet yet ({e}); add it with "
+            out += (f" It isn't on the user's applications sheet yet ({e}); add it with "
                     f"track_application.")
     return out
 
 
 def main(argv) -> int:
-    print("What he's looking for:\n" + render_search())
+    print("What the user is looking for:\n" + render_search())
     with closing(_conn()) as conn:
         boards = conn.execute("SELECT company, ats, origin, status, error FROM job_boards "
                               "ORDER BY origin, company").fetchall()

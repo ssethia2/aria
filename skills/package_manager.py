@@ -35,10 +35,10 @@ def _extract_tracking(text: str):
 
 @tool
 def check_packages(max_results: int = 15) -> str:
-    """Find the user's recent package shipments and deliveries from his inbox
-    (last 3 weeks). Use when he asks about packages, deliveries, or "where's my X".
+    """Find the user's recent package shipments and deliveries from their inbox
+    (last 3 weeks). Use when the user asks about packages, deliveries, or "where's my X".
     Returns the relevant emails with any tracking number/link found — summarize
-    them for him (in transit vs delivered)."""
+    them for them (in transit vs delivered)."""
     service = get_gmail_service()
     if not service:
         return "Gmail isn't available right now."

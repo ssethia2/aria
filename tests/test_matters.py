@@ -61,9 +61,14 @@ class TestStore(Store):
                               "next_step": "airline confirms the seat", "stage": "booked"},
                              items=[7], now=NOW)
         text = matters.render()
-        self.assertIn(f"M{mid} Flights to Lisbon — Kim's, not his", text)
+        self.assertIn(f"M{mid} Flights to Lisbon — Kim's, not the user's", text)
         self.assertIn("next: airline confirms the seat (their move)", text)
-        self.assertIn("his items: #7", text)
+        self.assertIn("the user's items: #7", text)
+
+    def test_the_move_is_read_however_it_is_said(self):
+        for said, kept in (("user", "his"), ("The user's", "his"), ("his", "his"),
+                           ("theirs", "theirs"), ("none", "none"), ("someone", None), (None, None)):
+            self.assertEqual(matters.move_value(said), kept, said)
 
 
 class TestFoldingMailIn(Store):
@@ -141,7 +146,7 @@ class TestWhatTheJudgesRead(Store):
         matters.create({"title": "Kim's flights", "owner": "Kim"}, now=NOW)
         text = matters.for_prompt()
         self.assertIn("where they disagree, it wins", text)
-        self.assertIn("Kim's flights — Kim's, not his", text)
+        self.assertIn("Kim's flights — Kim's, not the user's", text)
         with patch("skills.google_calendar.fetch_events", return_value=[]):
             import situation
             self.assertIn("Kim's flights", situation.in_motion()["matters"])

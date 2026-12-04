@@ -4,11 +4,11 @@ A background loop of pluggable Monitors, each polled on its own interval:
   - CommitmentMonitor:  pings timed commitments at their moment (date-only ones
                         surface in the briefing/digest instead — no random pings)
   - EmailDigestMonitor: LLM-screens new mail; replies-owed become tracked commitments,
-                        and flagged items go into ONE evening digest if he wants one
+                        and flagged items go into ONE evening digest if the user wants one
                         (EVENING_DIGEST=1; off by default)
-  - MomentMonitor:      looks AHEAD — around each meeting, flight and reservation on his
+  - MomentMonitor:      looks AHEAD — around each meeting, flight and reservation on the user's
                         calendar (moments.py) it does the legwork (the thread with the
-                        people involved, what he owes them, the time in his timezone)
+                        people involved, what the user owes them, the time in the user's timezone)
                         and speaks only if that adds to Google's own reminder
   - ChaseMonitor:       daytime judgment nudges on aging/overdue commitments
   - InsightMonitor:     twice-daily cross-source intelligence — looks at calendar +
@@ -19,8 +19,8 @@ A background loop of pluggable Monitors, each polled on its own interval:
 
 One gate for everything said on her own initiative: judgment pings (kind="nudge" — chase,
 insight, moments) share a daily budget, and every judge reads the same standing rules and
-the same log of what she's already told him, so a rule binds every monitor and none
-repeats another. Reports (reminders he set, digests, results) always go through.
+the same log of what she's already told the user, so a rule binds every monitor and none
+repeats another. Reports (reminders the user set, digests, results) always go through.
 
 Quiet hours (QUIET_HOURS, 23:00–08:00 by default): monitors still RUN and act, but notifications
 queue and flush as one "while you were away" digest in the morning. Notifications
@@ -84,7 +84,7 @@ class Notification:
     text: str
     urgent: bool = False  # urgent notifications bypass quiet hours
     # 'nudge' = Aria speaking up on her own judgment (chase, insight, moments); these share
-    # one daily budget. Everything else ('report': reminders he set, digests, results of
+    # one daily budget. Everything else ('report': reminders the user set, digests, results of
     # what she did, alerts a standing rule asked for) always goes through.
     kind: str = "report"
 
@@ -110,7 +110,7 @@ def _with_delay_note(item: dict, now: datetime) -> str:
 
 
 def _remember_told(state: dict, text: str, now: datetime = None):
-    """The shared 'what I've already told him' log every judge reads, so no monitor
+    """The shared 'what I've already told them' log every judge reads, so no monitor
     repeats what another one just said."""
     now = now or datetime.now()
     told = [t for t in state.get("told", [])
@@ -120,8 +120,8 @@ def _remember_told(state: dict, text: str, now: datetime = None):
 
 
 def judgment_context(state: dict = None):
-    """(standing rules, what he's been told lately): what every judgment prompt needs, so
-    a rule he set ("never mention the party", "ping me about interviews") binds every
+    """(standing rules, what the user has been told lately): what every judgment prompt needs, so
+    a rule the user set ("never mention the party", "ping me about interviews") binds every
     monitor and none repeats another."""
     try:
         from instructions import render_for_prompt
@@ -196,7 +196,7 @@ def _pretty_day(iso: str) -> str:
 
 def already_tracked(what: str, open_items: list, who: str = ""):
     """The open commitment that is already about this, if any: two distinctive words
-    shared. Keeps the background side from tracking a second copy of what he told her."""
+    shared. Keeps the background side from tracking a second copy of what the user told her."""
     names = EmailDigestMonitor._words(who)    # a shared name alone isn't the same matter
     words = EmailDigestMonitor._words(what) - names
     for c in open_items:
@@ -224,8 +224,8 @@ _QUOTE_HEADER = re.compile(r'^(-{2,}\s*(Original|Forwarded) Message|From: .+|Sen
 
 
 def own_words(text: str) -> str:
-    """His part of a message he sent. The thread quoted below it is someone else's words:
-    "I'll send you the contract" there is their promise, not his."""
+    """The user's part of a message the user sent. The thread quoted below it is someone else's words:
+    "I'll send you the contract" there is their promise, not the user's."""
     lines, out = text.splitlines(), []
     for i, line in enumerate(lines):
         stripped = line.strip()
@@ -245,7 +245,7 @@ _TRACKING_REF = re.compile(
 
 def _as_of_morning(texts: list) -> list:
     """Messages held overnight, with each "(tracking … as #N)" checked at send time. A
-    morning message once said "tracking reply as #247" hours after he had answered and
+    morning message once said "tracking reply as #247" hours after the user had answered and
     #247 was closed."""
     try:
         from skills.commitment_manager import get_open_commitments
@@ -370,19 +370,19 @@ def _mail_text(payload) -> str:
 
 
 class EmailDigestMonitor(Monitor):
-    """Screens new inbox mail: no instant pings unless one of his standing rules asks for
+    """Screens new inbox mail: no instant pings unless one of the user's standing rules asks for
     it. Emails that need a reply become reply_owed commitments, so the chase loop owns
     them. The other flagged items go out as ONE evening digest (~18:00) only when
     EVENING_DIGEST=1; otherwise the day's notes are let go at that hour.
 
     (Design per the 2026-06 needs interview: <5 decision-emails/day — instant pings
-    were noise; a digest plus tracked replies-owed was the right weight. 2026-12: he found
+    were noise; a digest plus tracked replies-owed was the right weight. 2026-12: the user found
     the evening digest one message too many, so it became opt-in.)
     """
 
     SCREEN_PROMPT = """You are screening a user's incoming email for a twice-daily digest.
 
-His standing rules — follow them; they override the defaults below:
+The user's standing rules — follow them; they override the defaults below:
 {rules}
 
 FLAG (worth surfacing) anything time-sensitive, personally significant, or actionable:
@@ -391,43 +391,43 @@ that may be owed on the user's OWN booking/order/thread (e.g. an Airbnb host or 
 following up on something the user started). When in doubt, flag it — surfacing is cheap.
 Do NOT flag newsletters, promotions, receipts, or social notifications.
 
-needs_reply = TRUE only when a person is waiting on HIS answer to keep something of HIS
-moving: a friend or family member, someone he's planning something with, or a person or
-business answering an inquiry HE started (a venue, a service, a company in a process he
+needs_reply = TRUE only when a person is waiting on THE USER'S answer to keep something of THE USER'S
+moving: a friend or family member, someone the user is planning something with, or a person or
+business answering an inquiry THE USER started (a venue, a service, a company in a process the user
 began).
 needs_reply = FALSE for:
-- solicitations he can ignore: cold outreach, recruiters and agencies he hasn't engaged
-  (including their follow-ups and "bumps" on a thread he never answered), focus groups,
-  surveys, sales, events he didn't initiate — EVEN when phrased as a question from a real
-  person. When "he_replied_in_thread" is true he is IN a process with this sender: a
-  recruiter scheduling his interviews is a real correspondent, never cold outreach;
+- solicitations the user can ignore: cold outreach, recruiters and agencies the user hasn't engaged
+  (including their follow-ups and "bumps" on a thread the user never answered), focus groups,
+  surveys, sales, events the user didn't initiate — EVEN when phrased as a question from a real
+  person. When "he_replied_in_thread" is true the user is IN a process with this sender: a
+  recruiter scheduling the user's interviews is a real correspondent, never cold outreach;
 - automated notices: bank/card alerts, booking or order confirmations and changes,
   verify-your-account, shipping, e-signature requests, forms to fill out, platform
   notifications — a machine sent them; no human is waiting on a reply;
 - messages relayed through a platform (Airbnb, Expedia, a booking or building portal) —
-  he answers those in the app, not by email;
-- calendar invitations (he RSVPs in the calendar) and payment requests (he pays in the app).
+  the user answers those in the app, not by email;
+- calendar invitations (the user RSVPs in the calendar) and payment requests (the user pays in the app).
 If you're unsure, set needs_reply = false but still flag it with a reason noting it MIGHT
 warrant a reply, so the user can judge.
 
-alert_now = TRUE only when one of his standing rules says to alert him immediately about
+alert_now = TRUE only when one of the user's standing rules says to alert the user immediately about
 this kind of email.
 
-deadline = the date by which the email says HE must answer or do something, only when the
+deadline = the date by which the email says THE USER must answer or do something, only when the
 email itself states one ("let us know by Friday", "complete it before Nov 20", "the offer
 expires on the 20th", "payment due March 3"). Work a weekday or "tomorrow" out from today.
 Otherwise null: never estimate a date the email doesn't state. Not a deadline: a sale or
-promotion ending, a delivery estimate, the time of a meeting or event (that is his
-calendar's job), or anything already among his open commitments.
+promotion ending, a delivery estimate, the time of a meeting or event (that is the user's
+calendar's job), or anything already among the user's open commitments.
 
 Today: {today}
 
 {guide}
 
-His calendar, next 30 days:
+The user's calendar, next 30 days:
 {calendar}
 
-His open commitments:
+The user's open commitments:
 {commitments}
 
 {matters}
@@ -435,12 +435,12 @@ His open commitments:
 Emails (JSON):
 {emails}
 
-The reason is read by him: say what the email is and why it matters, in plain words.
+The reason is read by the user: say what the email is and why it matters, in plain words.
 Never cite "standing rules" or rule numbers, and never call something ignorable because
 of a rule that doesn't say so.
 
 Return ONLY a raw JSON array (no markdown), one object per flagged email:
-[{{"id": "<email id>", "reason": "<one short sentence; say if it may need a reply>", "needs_reply": true/false, "alert_now": true/false, "deadline": null or {{"date": "YYYY-MM-DD", "quote": "<the words in the email that state it, copied exactly>", "what": "<what he must do by then, a few words, e.g. 'Complete the Acme assessment'>"}}}}]
+[{{"id": "<email id>", "reason": "<one short sentence; say if it may need a reply>", "needs_reply": true/false, "alert_now": true/false, "deadline": null or {{"date": "YYYY-MM-DD", "quote": "<the words in the email that state it, copied exactly>", "what": "<what the user must do by then, a few words, e.g. 'Complete the Acme assessment'>"}}}}]
 Return [] if nothing qualifies — that should be the common case."""
 
     DIGEST_HOUR = 18  # evening flush; the 08:00 briefing covers the morning side
@@ -526,38 +526,38 @@ Return [] if none — that should be the common case."""
         state.setdefault("pending_digest", []).extend(dict(a, alerted=True) for a in sent_now)
         return alerts + closed + self._maybe_flush_digest(state)
 
-    SENT_PROMPT = """You read emails the user just SENT, to catch two things he would otherwise have
-to carry in his head. Most emails contain neither; return [] for those.
+    SENT_PROMPT = """You read emails the user just SENT, to catch two things the user would otherwise have
+to carry in the user's head. Most emails contain neither; return [] for those.
 
-1. A PROMISE: something he said he will do later. "I'll send the deck on Monday", "I'll get
+1. A PROMISE: something the user said the user will do later. "I'll send the deck on Monday", "I'll get
    back to you next week", "let me check with the bank and confirm".
    Not a promise: what this email itself already does ("attached", "here it is"),
    pleasantries ("talk soon", "let's catch up sometime", "looking forward to it"), agreeing
-   to a meeting time (that is his calendar's job), or anything already among his open
+   to a meeting time (that is the user's calendar's job), or anything already among the user's open
    commitments.
-2. WAITING: something he has asked the other person for and now needs back: a question
+2. WAITING: something the user has asked the other person for and now needs back: a question
    that needs their answer, a document, a decision, a date.
    Not waiting: a message that needs no answer (thanks, a confirmation, "see you then"),
    or a reply that simply ends the exchange.
 
-Each email's "text" is only what HE wrote; never take a promise from anyone else's words.
-"due" is a date only if his words state one (work a weekday out from today); else null.
+Each email's "text" is only what THE USER wrote; never take a promise from anyone else's words.
+"due" is a date only if the user's words state one (work a weekday out from today); else null.
 
 Today: {today}
 
-His open commitments (never repeat one of these):
+The user's open commitments (never repeat one of these):
 {commitments}
 
-Emails he sent (JSON):
+Emails the user sent (JSON):
 {emails}
 
 Return ONLY a raw JSON array (no markdown), one object per promise or wait:
-[{{"email_id": "<email id>", "type": "promise" or "waiting", "what": "<promise: what he will do, as an instruction, e.g. 'Send Kim the deck'. waiting: what he is waiting for, e.g. 'answer on the start date'>", "who": "<the other person's name>", "due": "YYYY-MM-DD" or null, "quote": "<his words that say it, copied exactly>"}}]
+[{{"email_id": "<email id>", "type": "promise" or "waiting", "what": "<promise: what the user will do, as an instruction, e.g. 'Send Kim the deck'. waiting: what the user is waiting for, e.g. 'answer on the start date'>", "who": "<the other person's name>", "due": "YYYY-MM-DD" or null, "quote": "<the user's words that say it, copied exactly>"}}]
 Return [] if none."""
 
     def _track_from_sent(self, state: dict, sent: list):
-        """Track what he promised, and what he is now waiting on, in mail he just sent.
-        These are his words but not his request to track them, so they are soft (source
+        """Track what the user promised, and what the user is now waiting on, in mail the user just sent.
+        These are the user's words but not the user's request to track them, so they are soft (source
         'sent'): announced in the evening digest, lapsing if nothing comes of them."""
         from skills import commitment_manager
         sent = [e for e in sent if (e.get('text') or '').strip()]
@@ -586,14 +586,14 @@ Return [] if none."""
                 continue
             quote = _plain(item.get('quote', ''))
             if len(quote) < 4 or quote not in _plain(email['text']):
-                _note("sent-mail", f"ignored {kind} {what!r}: its quote isn't in what he wrote")
+                _note("sent-mail", f"ignored {kind} {what!r}: its quote isn't in what the user wrote")
                 continue
             if per_email.get(email['id'], 0) >= 2:
                 continue
             who = (" ".join(str(item.get('who') or '').split())
                    or email['to'].split('<')[0].strip(' "') or email['to'])[:60]
             if kind == 'waiting':
-                # What he is waiting on from someone is whatever he asked them LAST. An
+                # What the user is waiting on from someone is whatever the user asked them LAST. An
                 # older wait on the same person is that question moved on: re-word it and
                 # count it from now, rather than letting it block the new one.
                 earlier = waiting_on_person(who, open_items)
@@ -636,7 +636,7 @@ Return [] if none."""
 
     def _update_matters(self, inbound: list, sent: list):
         """Fold this tick's mail, both ways, into the matters (see matters.py): the one
-        place that says where each thing in his life stands, which the other judges read."""
+        place that says where each thing in the user's life stands, which the other judges read."""
         if not inbound and not sent:
             return
         import matters
@@ -691,8 +691,8 @@ Return [] if none."""
     def _close_proven(self, state: dict, inbound: list, since: float) -> list:
         """Close open commitments that new mail proves done, and say so. The screener above
         only asks "is this digest-worthy?", so a test platform's "thanks for taking the test",
-        the company's interview invite, and his own "I just completed it" all arrived while
-        Aria kept nudging him about the assessment for two more days."""
+        the company's interview invite, and the user's own "I just completed it" all arrived while
+        Aria kept nudging the user about the assessment for two more days."""
         from skills import commitment_manager
         sent = self._sent = self._new_sent_mail(state, since)
         emails = ([{'id': e['id'], 'direction': 'received', 'from': e['sender'],
@@ -799,9 +799,9 @@ Return [] if none."""
         situation.enrich_mail(emails, service if not email_backend.using_app_password() else None)
         motion = self._motion = situation.in_motion()
         print(f"[engine] email-digest: screening {len(emails)} new email(s)")
-        # His standing rules ("never track apartment emails as replies owed", "alert me right
+        # The user's standing rules ("never track apartment emails as replies owed", "alert me right
         # away about interview invites") used to reach only the chat agent, so the screener
-        # kept doing exactly what he'd told Aria not to.
+        # kept doing exactly what the user had told Aria not to.
         from instructions import render_for_prompt
         content = ask("email-screen", rules=render_for_prompt() or "(none)",
                       emails=json.dumps(emails, indent=2), guide=situation.MAIL_GUIDE,
@@ -873,8 +873,8 @@ Return [] if none."""
                                           f"tracking a reply on this thread (#{existing['id']})")
                 converted.append(email['id'])
             elif due and what and email['id'] not in converted:
-                # Not a reply, but the email gives him something to do by a date: track it,
-                # softly (source 'email'), unless he is already tracking it himself.
+                # Not a reply, but the email gives the user something to do by a date: track it,
+                # softly (source 'email'), unless the user is already tracking it themselves.
                 sender_name = email['sender'].split('<')[0].strip(' "') or email['sender']
                 dupe = already_tracked(what, commitment_manager.get_open_commitments(),
                                        who=sender_name)
@@ -907,7 +907,7 @@ Return [] if none."""
             return []
         state["pending_digest"] = []
         if not self.evening_digest:
-            return []                        # he chose no digest: the notes go unsent
+            return []                        # the user chose no digest: the notes go unsent
         if all(it.get("alerted") for it in items):
             return []                        # everything in it went out as it arrived
         items = self._as_of_now(items)
@@ -917,7 +917,7 @@ Return [] if none."""
             lines = []
             for it in items:
                 if it.get("alerted"):
-                    continue                 # he has this one already
+                    continue                 # the user has this one already
                 line = f"• {it['sender']} — “{it['subject']}”: {it['reason']}"
                 if it.get("tracked"):
                     line += f" ({tracking_tag(it)})"
@@ -934,7 +934,7 @@ Return [] if none."""
     @staticmethod
     def _as_of_now(items: list) -> list:
         """Re-read the day's notes against how things stand at send time. Each note was
-        written when its email arrived; by evening he may have answered, or the reply
+        written when its email arrived; by evening the user may have answered, or the reply
         she was tracking may be closed. The digest once said "tracking reply as #237"
         two hours after she had closed #237 herself."""
         try:
@@ -973,26 +973,26 @@ written without knowing what came after, so write the digest as things stand NOW
   else leave it out. Never present a past event as upcoming.
 - One bullet per MATTER, not per email: several emails on one thread or about one thing
   become one bullet giving the latest state. A later email overrides an earlier note.
-- A note marked "alerted" was already sent to him when it arrived. It is often the newest
+- A note marked "alerted" was already sent to the user when it arrived. It is often the newest
   word on its matter, so use it to bring the other notes up to date; give it a bullet of
-  its own only if it still needs him.
-- "since" on a note means it was settled after the note was written (he replied, or the
+  its own only if it still needs the user.
+- "since" on a note means it was settled after the note was written (the user replied, or the
   item was closed): say it is done in a few words, or leave the matter out if nothing
-  about it is worth his attention any more. Never tell him to reply to something he has
-  answered, and never ask for a reply about something already on his calendar.
-- Only a note with "tracked" is something you are tracking for him; end that bullet with
+  about it is worth the user's attention any more. Never tell the user to reply to something the user has
+  answered, and never ask for a reply about something already on the user's calendar.
+- Only a note with "tracked" is something you are tracking for the user; end that bullet with
   the note's "tracked" text in parentheses, copied exactly, e.g. "(tracking reply as #12)".
   Never write that for any other note.
-- Put what needs him first. Keep every matter that still needs him or that he'd want to
+- Put what needs the user first. Keep every matter that still needs the user or that the user would want to
   know happened; never invent a detail that isn't in the notes, calendar or commitments.
 
-His standing rules — follow them:
+The user's standing rules — follow them:
 {rules}
 
-His calendar, next 30 days:
+The user's calendar, next 30 days:
 {calendar}
 
-His open commitments:
+The user's open commitments:
 {commitments}
 
 {matters}
@@ -1031,20 +1031,20 @@ Return ONLY raw JSON (no markdown): {{"bullets": ["<sender or company: what it i
 
 
 class MomentMonitor(Monitor):
-    """Looks ahead: around each meeting, flight and reservation on his calendar (see
-    moments.py), does the legwork first — the thread with the people involved, what he
-    owes them, the time in his timezone — then decides whether that adds anything to
+    """Looks ahead: around each meeting, flight and reservation on the user's calendar (see
+    moments.py), does the legwork first — the thread with the people involved, what the user
+    owes them, the time in the user's timezone — then decides whether that adds anything to
     Google's own reminder. Each touchpoint is considered once; silence is the default.
     """
 
-    PROMPT = """You are Aria, deciding whether to text your user about something on his calendar,
-and writing the text if so. Google Calendar already reminds him the event exists, so speak
-ONLY if you can put something in his hands he doesn't already have: {guidance} If nothing
+    PROMPT = """You are Aria, deciding whether to text your user about something on the user's calendar,
+and writing the text if so. Google Calendar already reminds the user the event exists, so speak
+ONLY if you can put something in the user's hands the user doesn't already have: {guidance} If nothing
 below adds to the event itself, stay silent.
 
-How to write it: like a friend who has his back. Lead with what matters most, with the
+How to write it: like a friend who has the user's back. Lead with what matters most, with the
 concrete details from what you found — names, the link, what they asked for. Give the time
-as HIS time (the "your time" one below): he travels, and an invite set in another timezone
+as THE USER'S time (the "your time" one below): the user travels, and an invite set in another timezone
 is how meetings get missed. Never state a detail that isn't below. Offer at most one concrete thing you can
 do (draft it, look something up, block time). Two to five short lines; no greeting, no
 stock opener ("Quick one", "Heads up"), no sign-off.
@@ -1052,43 +1052,43 @@ stock opener ("Quick one", "Heads up"), no sign-off.
 The calendar event is the source of truth for WHEN it is and WHERE to join: emails can
 carry old or cancelled versions, so never give a time or join link that contradicts it.
 
-His standing rules — follow them; they override everything here:
+The user's standing rules — follow them; they override everything here:
 {rules}
 
-Already told him in the last two days (don't repeat it):
+Already told the user in the last two days (don't repeat it):
 {told}
 
 {matters}
-If this event belongs to someone else's matter (a friend's flight on his calendar, a booking
-he made for someone), it is not his: never write as if he is going. Speak only if his own
-part needs him; otherwise stay silent.
+If this event belongs to someone else's matter (a friend's flight on the user's calendar, a booking
+the user made for someone), it is not the user's: never write as if the user is going. Speak only if the user's own
+part needs the user; otherwise stay silent.
 
-It is {now}, his time. This is the "{touchpoint}" touchpoint for:
+It is {now}, the user's time. This is the "{touchpoint}" touchpoint for:
 {event}
 
 What you found:
 {found}
 
 Return ONLY raw JSON (no markdown). Decide "why" first: one sentence on what, if anything,
-you found that he doesn't already have.
+you found that the user doesn't already have.
 {{"why": "<one sentence>", "send": true/false, "message": "<the text, or empty>"}}"""
 
     GUIDANCE = {
-        ("meeting", "before"): "who it's with and what the email thread says he should have "
-            "ready — what they asked him to prepare, the format or agenda, the join link if "
-            "it's only in an email — plus anything he owes them. An invite set in another "
-            "timezone is reason enough on its own: say when it is for him.",
+        ("meeting", "before"): "who it's with and what the email thread says the user should have "
+            "ready — what they asked the user to prepare, the format or agenda, the join link if "
+            "it's only in an email — plus anything the user owes them. An invite set in another "
+            "timezone is reason enough on its own: say when it is for the user.",
         ("meeting", "after"): "the follow-through. After an interview, unless the thread "
-            "shows he's written to them since, offer in one line to draft a short thank-you "
-            "to the person he met (\"Want me to draft a thank-you to Sam for last night's "
-            "Acme interview?\"); if he or they promised something in the thread, offer that "
+            "shows the user has written to them since, offer in one line to draft a short thank-you "
+            "to the person the user met (\"Want me to draft a thank-you to Sam for last night's "
+            "Acme interview?\"); if the user or they promised something in the thread, offer that "
             "instead. A routine meeting with nothing promised gets silence. Never ask how it "
             "went.",
-        ("flight", "day_before"): "the departure in his local time, the airports and "
+        ("flight", "day_before"): "the departure in the user's local time, the airports and "
             "terminal, the booking code if the email has it, when check-in opens if the email "
             "says, and anything that makes the start tight.",
         ("booking", "before"): "only what the reminder doesn't say — a change, a deposit or "
-            "cancellation deadline, details from the confirmation he'll need.",
+            "cancellation deadline, details from the confirmation the user will need.",
     }
     ICON = {"meeting": "📅", "flight": "✈️", "booking": "📍"}
 
@@ -1115,7 +1115,7 @@ you found that he doesn't already have.
                 try:
                     note = self._consider(m, tp, now, me)
                 except Exception as e:
-                    # A flaky model shouldn't cost him the heads-up, nor retry forever.
+                    # A flaky model shouldn't cost the user the heads-up, nor retry forever.
                     print(f"[engine] moments: {m.title!r} {tp.name} failed: {e}")
                     tries[key] = tries.get(key, 0) + 1
                     if tries[key] < 3:
@@ -1156,8 +1156,8 @@ you found that he doesn't already have.
 
 
 RECONCILE_PROMPT = """You check whether the user's open commitments are ALREADY HANDLED, judging
-from his own mail and calendar. Each commitment is one moving part of a task; the reply he
-sent, the invite that followed and the event on his calendar are the other parts.
+from the user's own mail and calendar. Each commitment is one moving part of a task; the reply the user
+sent, the invite that followed and the event on the user's calendar are the other parts.
 
 Today: {today}
 
@@ -1167,25 +1167,25 @@ Open commitments:
 {situation}
 
 A commitment is DONE only when the evidence shows THAT commitment complete:
-- a "reply to X" item: he SENT a message to X on that matter after the item was tracked,
-  or the thing that thread was arranging is now on his calendar (cite the calendar event:
+- a "reply to X" item: the user SENT a message to X on that matter after the item was tracked,
+  or the thing that thread was arranging is now on the user's calendar (cite the calendar event:
   the exchange concluded, nothing is left to answer);
-- a "schedule / book / set up X" item: the event is on his calendar, or a confirmation of
+- a "schedule / book / set up X" item: the event is on the user's calendar, or a confirmation of
   the booking arrived;
-- a "waiting on X" item (kind waiting_on) is X's move, not his: it is done when X has
+- a "waiting on X" item (kind waiting_on) is X's move, not the user's: it is done when X has
   written back on that matter since it was tracked (cite the message RECEIVED from X).
-  His own follow-up does not settle it;
-- any other item: he says he did it in a sent email, a confirmation of it arrived, or the
+  The user's own follow-up does not settle it;
+- any other item: the user says the user did it in a sent email, a confirmation of it arrived, or the
   next stage happened that can't happen until it's done.
 A reply owed to one person is not settled by something arranged with someone else at the
 same company: a recruiter's follow-up still wants an answer after the coordinator has
 booked the interview.
-NOT done: mail merely about the same topic, a reminder, an invitation to start, his reply
-that leaves the thing itself still to do, or an event that is the thing he must PREPARE
+NOT done: mail merely about the same topic, a reminder, an invitation to start, the user's reply
+that leaves the thing itself still to do, or an event that is the thing the user must PREPARE
 for. When in doubt, it is not done.
 
 Return ONLY a raw JSON array (no markdown), one object per commitment shown done:
-[{{"commitment_id": <number>, "source": "mail" or "calendar", "quote": "<the email subject or the calendar event title, copied exactly>", "evidence": "<what it shows, a few words, written TO him: 'you', 'your'>"}}]
+[{{"commitment_id": <number>, "source": "mail" or "calendar", "quote": "<the email subject or the calendar event title, copied exactly>", "evidence": "<what it shows, a few words, written TO the user: 'you', 'your'>"}}]
 Return [] if none."""
 
 _BOOKING = re.compile(r"\b(schedule|book|set up|arrange|find a time|pick a time|rsvp)\b", re.I)
@@ -1205,7 +1205,7 @@ def _fits_only(commitment: dict, proof: dict, open_items: dict) -> bool:
     return mine >= 2 and all(mine > n for cid, n in score.items() if cid != commitment['id'])
 
 
-# A reply he owes never lapses: quiet is the sign it is still owed, not that it went away
+# A reply the user owes never lapses: quiet is the sign it is still owed, not that it went away
 # (a recruiter's availability request was let go twice for a week of quiet).
 SOFT_LAPSE_DAYS = {'deadline': 7, 'promise': 14, 'waiting_on': 14}
 
@@ -1215,9 +1215,9 @@ def lapse_days(c: dict) -> int:
 
 
 def _has_lapsed(c: dict, now: datetime, live: list = None) -> bool:
-    """A soft item (one she read off his mail, not one he asked for) with nothing on it for
+    """A soft item (one she read off the user's mail, not one the user asked for) with nothing on it for
     its allowance, counted from when it was tracked or from its date if that is later, and
-    that nothing in motion holds: an item an open matter holds stays until it is done or he
+    that nothing in motion holds: an item an open matter holds stays until it is done or the user
     lets it go. `live` is the open matters (read here when not given)."""
     from skills.commitment_manager import is_soft
     if not is_soft(c) or c['kind'] not in SOFT_LAPSE_DAYS:
@@ -1234,9 +1234,9 @@ def _has_lapsed(c: dict, now: datetime, live: list = None) -> bool:
 
 
 def reconcile(now: datetime = None) -> list:
-    """Close open commitments his mail or calendar show are already handled, and say so.
+    """Close open commitments the user's mail or calendar show are already handled, and say so.
     Returns the notifications. The model proposes; code checks every close: the evidence
-    must exist, must name the item, a reply must be his and newer than the item, and a
+    must exist, must name the item, a reply must be the user's and newer than the item, and a
     calendar event only closes an item that was about getting it booked."""
     import situation
     from skills import commitment_manager
@@ -1257,10 +1257,10 @@ def reconcile(now: datetime = None) -> list:
                     f"✅ Stopped tracking: {c['description'][:90]} — a calendar invitation or "
                     f"payment request isn't answered by email. If that's wrong, say so and "
                     f"I'll reopen it."))
-    # What she picked up from his mail on her own is soft: if nothing has happened in a
+    # What she picked up from the user's mail on her own is soft: if nothing has happened in a
     # week or two and nothing in motion holds it, it isn't going to, and carrying it
-    # forever is the nagging he asked not to get. Anything he asked her to track, a reply
-    # he owes, and anything an open matter holds never lapse.
+    # forever is the nagging the user asked not to get. Anything the user asked her to track, a reply
+    # the user owes, and anything an open matter holds never lapse.
     try:
         live = _matters.open_matters()
     except Exception as e:          # can't see what is in motion: let nothing go this tick
@@ -1273,7 +1273,7 @@ def reconcile(now: datetime = None) -> list:
             if commitment_manager.drop(c['id']):
                 lapsed.append(c['description'].removeprefix("Reply to ")[:70])
                 _note("reconcile", f"let go of #{c['id']} ({c['description']!r}): picked up "
-                                   f"from his mail, nothing on it for over {lapse_days(c)} days")
+                                   f"from the user's mail, nothing on it for over {lapse_days(c)} days")
     if lapsed:
         early.append(Notification(
             f"🧹 Let go of {len(lapsed)} thing{'' if len(lapsed) == 1 else 's'} I'd picked up "
@@ -1311,8 +1311,8 @@ def reconcile(now: datetime = None) -> list:
             event = next((e for e in sit["calendar"] if quote in e.lower()), None)
             # An event closes an item about getting it booked, or a reply owed on the
             # thread that was arranging it. Never something to prepare for it.
-            # Only a reply the screener guessed at (source 'email'): one he asked to
-            # track himself closes on his sent mail, nothing less.
+            # Only a reply the screener guessed at (source 'email'): one the user asked to
+            # track themselves closes on the user's sent mail, nothing less.
             bookable = ((c['kind'] == 'reply_owed' and c.get('source') == 'email')
                         or _BOOKING.search(c['description']))
             # Match on the title alone: the date and time in the line ("2:00 PM") must
@@ -1329,7 +1329,7 @@ def reconcile(now: datetime = None) -> list:
             if proof and c['kind'] == 'reply_owed' and not (
                     proof['direction'] == 'sent' and newer):
                 proof = None
-            # Something he is waiting on closes only on what THEY sent, after he began waiting.
+            # Something the user is waiting on closes only on what THEY sent, after the user began waiting.
             if proof and c['kind'] == 'waiting_on' and not (
                     proof['direction'] == 'received' and newer):
                 proof = None
@@ -1384,28 +1384,28 @@ frank and useful: offer to either pick a REAL date or drop it, rather than nudgi
 same way a fourth time.
 
 If a nudge IS warranted, write ONE short message as Aria in first person, the way a friend
-who has his back would text: lead with the one thing that matters most and why now, and
-offer one concrete thing you can do about it (block time on his calendar, draft the reply,
+who has the user's back would text: lead with the one thing that matters most and why now, and
+offer one concrete thing you can do about it (block time on the user's calendar, draft the reply,
 pick a real date). Mention at most two other items, briefly. No stock greeting, no "on my
 radar", nothing that reads like a status report — and zero nagging tone.
 
-An item of kind "waiting_on" is someone else's move, never his: do not nudge him to do it.
+An item of kind "waiting_on" is someone else's move, never the user's: do not nudge the user to do it.
 If four or more days have passed (or its date has) and the mail below shows nothing back
 from them, you may offer once to draft a follow-up to that person.
 
-A commitment is one moving part of a task; his mail and calendar below hold the others.
-Read them together before deciding. If they show an item is handled or already moving (he
-replied and is waiting on them, the meeting is booked, the next step is on his calendar),
-do NOT nudge him to do it. If you mention such an item at all, say where it actually
+A commitment is one moving part of a task; the user's mail and calendar below hold the others.
+Read them together before deciding. If they show an item is handled or already moving (the user
+replied and is waiting on them, the meeting is booked, the next step is on the user's calendar),
+do NOT nudge the user to do it. If you mention such an item at all, say where it actually
 stands ("the Acme interview is set for Thursday 2 PM; nothing owed there").
 
-His standing rules — follow them; they override the guidance above:
+The user's standing rules — follow them; they override the guidance above:
 {rules}
 When a rule says not to bring something up, leave out every item that belongs to it, even
-one that doesn't name it (the cake for a party he said never to mention is the party). If
+one that doesn't name it (the cake for a party the user said never to mention is the party). If
 that leaves nothing worth a nudge, send nothing.
 
-Already told him in the last two days (don't repeat it):
+Already told the user in the last two days (don't repeat it):
 {told}
 
 Today: {today}
@@ -1416,8 +1416,8 @@ Open commitments (JSON):
 
 {matters}
 Read each commitment as part of its matter. Inside a matter whose move is theirs there is
-nothing for him to do now (a quiet wait may still get the follow-up offer above). Inside
-someone else's matter only his own part is his: never say "your" about the rest.
+nothing for the user to do now (a quiet wait may still get the follow-up offer above). Inside
+someone else's matter only the user's own part is the user's: never say "your" about the rest.
 
 Return ONLY raw JSON (no markdown):
 {{"send": true/false, "message": "<the message, or empty>", "commitment_ids": [<ids referenced>]}}"""
@@ -1431,8 +1431,8 @@ Return ONLY raw JSON (no markdown):
         if not (10 <= now.hour < 21):
             return []  # daytime judgment only; mornings belong to the briefing
         today = now.strftime('%Y-%m-%d')
-        # First close what his mail and calendar show is already handled: nudging him to
-        # "schedule the interview" that sits on his calendar is the failure this prevents.
+        # First close what the user's mail and calendar show is already handled: nudging the user to
+        # "schedule the interview" that sits on the user's calendar is the failure this prevents.
         try:
             closed = reconcile(now)
         except Exception as e:
@@ -1452,7 +1452,7 @@ Return ONLY raw JSON (no markdown):
             return []
 
         nudged = state.get("nudged", {})
-        # "Never re-nudge within 3 days" was the model's call, and it nudged him about the
+        # "Never re-nudge within 3 days" was the model's call, and it nudged the user about the
         # same assessment nine days running. Enforced here; only the due day earns a repeat.
         recent = (now - timedelta(days=3)).strftime('%Y-%m-%d')
         open_ = [c for c in open_ if not (nudged.get(str(c["id"]), "") > recent
@@ -1469,7 +1469,7 @@ Return ONLY raw JSON (no markdown):
         content = ask("chase", today=today, commitments=json.dumps(open_, indent=2),
                       rules=rules, told=told,
                       situation=situation.describe(open_) or
-                      "(nothing in his mail or calendar about these)",
+                      "(nothing in the user's mail or calendar about these)",
                       matters=_matters.for_prompt())
         try:
             verdict = _parse_llm_json(content)
@@ -1560,28 +1560,28 @@ class InsightMonitor(Monitor):
     pass. Twice a day it looks ACROSS calendar + commitments + weather together and
     surfaces ONE non-obvious, useful thing a sharp human assistant would mention — a
     conflict, a good window to clear an aging task, weather that breaks a plan, a
-    connection he'd miss. Silence is the default; it never restates what he can already
+    connection the user would miss. Silence is the default; it never restates what the user can already
     see, and never repeats a recent insight. This is judgment, not a data dump (that's
     the morning briefing's job).
     """
 
     PROMPT = """You are Aria's proactive intelligence. Looking across the user's day, decide
-if there is ONE genuinely useful thing worth telling him RIGHT NOW, unprompted — the kind
+if there is ONE genuinely useful thing worth telling the user RIGHT NOW, unprompted — the kind
 of remark a sharp human chief-of-staff makes. Default HARD to saying nothing.
 
 WORTH surfacing: a scheduling conflict or tight turnaround; a good open window to knock out
 an overdue or aging task; weather that affects a specific plan; a connection between items
-he might miss; a heads-up that gives useful lead time.
-NOT worth surfacing: restating his calendar or commitments (he can see those); generic
-reminders; anything obvious; anything similar to what you've recently told him.
+the user might miss; a heads-up that gives useful lead time.
+NOT worth surfacing: restating the user's calendar or commitments (the user can see those); generic
+reminders; anything obvious; anything similar to what you've recently told the user.
 
-His standing rules — follow them; they override the guidance above:
+The user's standing rules — follow them; they override the guidance above:
 {rules}
 
-You have recently told him (do NOT repeat these or close variants):
+You have recently told the user (do NOT repeat these or close variants):
 {recent}
 
-It is {when}. Here is his current context:
+It is {when}. Here is the user's current context:
 {context}
 
 Return ONLY JSON (no markdown):
@@ -1851,8 +1851,8 @@ def _rule_redundant(rule: str, existing: str) -> bool:
     be trusted to never restate one."""
     import re
     stop = {"the", "a", "an", "to", "of", "for", "and", "or", "is", "are", "be", "with", "on",
-            "in", "when", "if", "his", "her", "my", "your", "always", "never", "by", "default",
-            "from", "now", "should", "that", "this", "you", "him", "she"}
+            "in", "when", "if", "his", "her", "their", "my", "your", "always", "never", "by",
+            "default", "from", "now", "should", "that", "this", "you", "he", "she", "they", "user"}
     def words(s):
         return {w for w in re.findall(r"[a-z]+", (s or "").lower())
                 if w not in stop and len(w) > 2}
@@ -1910,11 +1910,11 @@ class NetflixMonitor(Monitor):
 # Every background judge: its prompt and the tier it runs on. `ask` reads this, and so do
 # the judge evals (evals/scenarios/judges.yaml) and `python3 -m evals --replay`.
 class JobScoutMonitor(Monitor):
-    """Scouts open roles that fit what he's looking for (jobs.py). Every few hours a pass
+    """Scouts open roles that fit what the user is looking for (jobs.py). Every few hours a pass
     reads the watched boards and judges what is new, on a thread of its own: a pass reads
-    dozens of boards and asks a model about each new role, and the tick that runs his
-    reminders must not wait on it. Once a day, from 9 AM, the roles that fit go to him in
-    one message. He asked for these, so it is a report, not a nudge."""
+    dozens of boards and asks a model about each new role, and the tick that runs the user's
+    reminders must not wait on it. Once a day, from 9 AM, the roles that fit go to the user in
+    one message. The user asked for these, so it is a report, not a nudge."""
 
     SCOUT_EVERY = timedelta(hours=3)
     DISCOVER_EVERY = timedelta(days=2)

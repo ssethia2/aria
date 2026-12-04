@@ -1,32 +1,32 @@
-"""His job applications and where each one stands.
+"""The user's job applications and where each one stands.
 
-The scout (jobs.py) finds roles; this keeps the ones he went for. Each application has a
+The scout (jobs.py) finds roles; this keeps the ones the user went for. Each application has a
 stage on one ladder:
 
     applied → screening → interviewing → final → offer
     and how it ended: rejected | withdrawn | declined | accepted
 
 The record is a table she keeps (tables.py): a Google Sheet called "Job applications" that
-he can open, sort and edit, one row per application:
+the user can open, sort and edit, one row per application:
 
     ID | Company | Role | Stage | Applied | Stage since | Next step | Posting | Notes
 
-She reads it fresh every time, so what he changes there is what she knows, and a row he adds
-by hand gets an ID and is tracked from then on. The plumbing he has no use for stays here in
+She reads it fresh every time, so what the user changes there is what she knows, and a row the user adds
+by hand gets an ID and is tracked from then on. The plumbing the user has no use for stays here in
 aria_calendar.db: which matter and which scouted role each application came from
 (application_links), how its stage moved (application_events), and changes held while
 Google wasn't answering (application_held).
 
 Most of it keeps itself. The matters judge (matters.py) reads every email, and when one is a
-step in his own application (a "we received your application", a recruiter asking for
+step in the user's own application (a "we received your application", a recruiter asking for
 times, a rejection) it names the company, the role and the stage; `from_mail` files that,
 linked to the matter that holds the newest step and whose move it is. Mail only moves an
 application forward or ends it, so a late automatic receipt never undoes an interview. What
-he says in chat (`track`) sets it outright, and a role from the scout that he marks applied
+the user says in chat (`track`) sets it outright, and a role from the scout that the user marks applied
 starts one (jobs.mark). Processes already in motion when the record began are picked out of
-his matters once (`adopt_once`, judge "applications-adopt").
+the user's matters once (`adopt_once`, judge "applications-adopt").
 
-    python3 applications.py          # his applications, by stage
+    python3 applications.py          # the user's applications, by stage
 """
 import json
 import re
@@ -62,23 +62,23 @@ _NOT_THE_NAME = {'inc', 'llc', 'ltd', 'limited', 'co', 'corp', 'corporation', 'c
                  'recruiting', 'talent', 'team'}
 
 ADOPT_PROMPT = """Below are the matters in motion in one person's life, each with where it stands.
-Pick out the ones that are HIS OWN job applications or interview processes (a role he
+Pick out the ones that are THE USER'S OWN job applications or interview processes (a role the user
 applied for, or is being interviewed or recruited for), and say where each stands.
 
 Matters:
 {matters}
 
-For each of his job applications give:
+For each of the user's job applications give:
 - matter: its M number, as a number
 - company: the company hiring
 - role: the job title, or null when the matter doesn't say
-- phase: one of "applied" (he applied; nothing back but an automatic confirmation),
+- phase: one of "applied" (the user applied; nothing back but an automatic confirmation),
   "screening" (a recruiter or first call is being arranged or has happened),
   "interviewing" (interviews past the first call), "final" (the final round or onsite),
-  "offer", or how it ended: "rejected", "withdrawn" (he pulled out), "declined" (he turned
+  "offer", or how it ended: "rejected", "withdrawn" (the user pulled out), "declined" (the user turned
   down an offer), "accepted"
 Leave out everything else: trips, purchases, someone else's job hunt, a recruiter's message
-he hasn't answered, job alerts.
+the user hasn't answered, job alerts.
 
 Return ONLY a raw JSON array (no markdown):
 [{{"matter": <number>, "company": "...", "role": "..." or null, "phase": "..."}}]
@@ -170,7 +170,7 @@ def _meta(key, value=None):
 
 
 def _table():
-    tbl = tables.make_table(TABLE, COLUMNS, purpose="his job applications (kept by "
+    tbl = tables.make_table(TABLE, COLUMNS, purpose="the user's job applications (kept by "
                             "applications.py)", choices={'Stage': [_SAY[p] for p in PHASES]})
     if not _meta('moved_v1'):
         _move_v1(tbl)
@@ -219,7 +219,7 @@ def _app(row: dict) -> dict:
 
 
 def _apps(tbl) -> list:
-    """Every application in the record. A row he added by hand gets an ID here."""
+    """Every application in the record. A row the user added by hand gets an ID here."""
     apps = [_app(r) for r in tbl.rows()]
     for a in apps:
         if not a['id'] and a['company']:
@@ -288,7 +288,7 @@ def _hold(args: dict):
 
 
 def _replay_held():
-    """Changes from his mail that came while Google wasn't answering, in order."""
+    """Changes from the user's mail that came while Google wasn't answering, in order."""
     with closing(_conn()) as conn:
         held = conn.execute("SELECT id, args FROM application_held ORDER BY id").fetchall()
     for h in held:
@@ -305,7 +305,7 @@ def _replay_held():
 
 def track(company: str, role: str = '', phase: str = 'applied', note: str = '',
           url: str = '', lead_id: int = None, source: str = 'chat', now: datetime = None) -> str:
-    """What he says about an application: start one, or set where it stands (his word is
+    """What the user says about an application: start one, or set where it stands (the user's word is
     final, so this may also move it back). Raises tables.Unavailable when Google doesn't
     answer; nothing is written then."""
     company = (company or '').strip()
@@ -318,8 +318,8 @@ def track(company: str, role: str = '', phase: str = 'applied', note: str = '',
     apps = _apps(tbl)
     row = _match(apps, company, role, now)
     if row is not None and _ended(row) and got in LADDER and source != 'chat':
-        row = None          # a role he applied to again after it ended: a new try. In
-                            # chat it is him correcting the ending, so it reopens.
+        row = None          # a role the user applied to again after it ended: a new try. In
+                            # chat it is the user correcting the ending, so it reopens.
     if row is None:
         app_id = _next_id(apps)
         tbl.add([_new_row(app_id, company, role, got, now, url, note)])
@@ -352,7 +352,7 @@ def track(company: str, role: str = '', phase: str = 'applied', note: str = '',
 
 def from_mail(matter_id, company: str, role: str, phase: str, ref: str = None,
               source: str = 'mail', now: datetime = None):
-    """File what the matters judge read in his mail. Returns a line for the decision record,
+    """File what the matters judge read in the user's mail. Returns a line for the decision record,
     or None when the stage didn't change. When Google doesn't answer, the change is held
     and filed on the next use."""
     if not phase_of(phase) or not (company or '').strip():
@@ -413,7 +413,7 @@ def _from_mail(matter_id, company, role, phase, ref=None, source='mail', now=Non
 
 
 def adopt_once(now: datetime = None) -> int:
-    """Once: file the application processes already in his matters, so the record starts
+    """Once: file the application processes already in the user's matters, so the record starts
     with what is under way, not only what comes after. Returns how many it filed."""
     import matters
     if _meta('adopted'):
@@ -443,12 +443,12 @@ def adopt_once(now: datetime = None) -> int:
     return filed
 
 
-# ---- what he sees -------------------------------------------------------------------------
+# ---- what the user sees -------------------------------------------------------------------------
 
 def _matter_next(matter_id, now: datetime = None, for_sheet: bool = False) -> str:
     """The linked matter's next step and whose move it is. For the brain, whose move says
     "the user's" outright (a bare "his" was read as the recruiter's). For the sheet, which
-    he reads, it says "your", and the date stays a date: "tomorrow" would go stale there."""
+    the user reads, it says "your", and the date stays a date: "tomorrow" would go stale there."""
     if not matter_id:
         return ''
     try:
@@ -462,7 +462,7 @@ def _matter_next(matter_id, now: datetime = None, for_sheet: bool = False) -> st
     if m.get('next_date'):
         nxt += f" ({m['next_date'][:10] if for_sheet else _day(m['next_date'], now)})"
     whose = ({'his': "your move", 'theirs': "their move"} if for_sheet else
-             {'his': "the user's move", 'theirs': "their move, not his"}).get(m.get('move'))
+             {'his': "the user's move", 'theirs': "their move, not the user's"}).get(m.get('move'))
     return f"{nxt} — {whose}" if nxt and whose else nxt
 
 
@@ -502,8 +502,8 @@ def render(which: str = 'open', now: datetime = None) -> str:
     apps = _apps(tbl)
     where = f"\n\n(The record is {tbl.where})"
     if not apps:
-        return ("No applications on record yet. They're added when he tells you he applied, "
-                "when he marks a scouted role applied, and from his email." + where)
+        return ("No applications on record yet. They're added when the user tells you the user applied, "
+                "when the user marks a scouted role applied, and from the user's email." + where)
     links = _links()
     live = [a for a in apps if not _ended(a)]
     ended = [a for a in apps if _ended(a)]
@@ -539,7 +539,7 @@ def history(app_id: str, tbl=None) -> str:
     link = _links().get(a['id'], {})
     lines = [f"{a['id']} {_label(a['company'], a['role'])}: {a['stage'].lower()}"]
     lines += [f"   {_day(s['at'])}: {_SAY.get(s['phase'], s['phase']).lower()} "
-              f"(from {'his email' if s['source'] in ('mail', 'seed') else 'him'})"
+              f"(from {'their email' if s['source'] in ('mail', 'seed') else 'the user'})"
               for s in steps]
     for label, value in (('next', _matter_next(link.get('matter_id')) or a['next']),
                          ('posting', a['url']), ('note', a['note'])):

@@ -81,10 +81,10 @@ def _live_config(name=None):
 # OWNER front-of-house prompt: full capabilities (the real Aria reached via escalate).
 def _owner_system():
     return ("You are Aria, talking with Satvik out loud — keep replies short, warm, and "
-            "natural, never an essay or markdown. You have FULL access to his life via "
+            "natural, never an essay or markdown. You have FULL access to their life via "
             "escalate_to_aria: email, calendar, reminders/commitments, notes, memory, the web, "
             "weather, music, and smart home. For anything beyond casual chat, call "
-            "escalate_to_aria with his request and speak back the result.")
+            "escalate_to_aria with their request and speak back the result.")
 
 
 def _owner_live_config():

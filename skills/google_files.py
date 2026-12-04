@@ -1,13 +1,13 @@
-"""Google Sheets and Docs that Aria creates, and nothing else in his Drive (ADR 0011).
+"""Google Sheets and Docs that Aria creates, and nothing else in their Drive (ADR 0011).
 
 The one place a Sheets, Docs or Drive client is built, as get_gmail_service() is for
 Gmail. Its token is its own (token_files.json, scope drive.file): drive.file reaches only
-the files this app created, so she can't open, list or change anything else he keeps in
+the files this app created, so she can't open, list or change anything else the user keeps in
 Drive, and nothing here can touch Gmail or Calendar. Connect it once with
 `python3 auth_google.py --files`; until then `connected()` is False and callers keep their
 tables locally (tables.py).
 
-Cells are written RAW, never parsed: text from his mail lands in these sheets, and a cell
+Cells are written RAW, never parsed: text from their mail lands in these sheets, and a cell
 that begins with "=" must stay text, not become a formula.
 """
 import os
@@ -23,7 +23,7 @@ class NotConnected(Exception):
 
 
 class Gone(Exception):
-    """The file no longer exists: he deleted it."""
+    """The file no longer exists: the user deleted it."""
 
 
 class Unavailable(Exception):

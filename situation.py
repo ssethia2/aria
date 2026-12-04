@@ -1,12 +1,12 @@
-"""What his mail and calendar already show about each open commitment.
+"""What the user's mail and calendar already show about each open commitment.
 
-A commitment row is one moving part of a task. The others live elsewhere: the reply he
-sent yesterday, the invite that landed after it, the event now on his calendar. Judging a
-row alone, Aria nudged him to "schedule the interview" that was already booked and to
-answer a thread he had answered. around() gathers those parts for a set of commitments;
+A commitment row is one moving part of a task. The others live elsewhere: the reply the user
+sent yesterday, the invite that landed after it, the event now on the user's calendar. Judging a
+row alone, Aria nudged the user to "schedule the interview" that was already booked and to
+answer a thread the user had answered. around() gathers those parts for a set of commitments;
 describe() renders them for a prompt or a tool result. enrich_mail() and in_motion() do the
 same for anything judging incoming mail: each email gets its thread so far, what she
-remembers about the sender and matter, and her notes on the person; the judge also gets his
+remembers about the sender and matter, and her notes on the person; the judge also gets the user's
 calendar and open commitments. know() is the general form: everything she has on a
 person, company, trip or topic, from every source at once. Read-only, owner-only, and it
 never raises: with no Gmail or calendar it returns nothing and callers carry on as before.
@@ -79,7 +79,7 @@ def _mail_for(service, terms_by_item: dict, people: dict = None) -> dict:
     An item with a person also gets that person's own mail, searched separately. One search
     on name and topic words together returns the ten newest matches, and a busy inbox's
     newsletters crowded out the person's replies: she judged a "waiting on" a recruiter from
-    his own sent mail alone, two replies from the recruiter later, and kept it open."""
+    the user's own sent mail alone, two replies from the recruiter later, and kept it open."""
     people = people or {}
     api = service.users().messages()
     tail = f'-subject:"Daily Assistant Summary" -category:promotions'
@@ -165,7 +165,7 @@ def around(commitments: list) -> dict:
 def _mail_line(m: dict) -> str:
     when = datetime.fromtimestamp(m['ts']).strftime('%a %b %-d') if m.get('ts') else '?'
     who = m['who'].split('<')[0].strip(' "') or m['who']
-    side = f"HE SENT to {who}" if m['direction'] == 'sent' else f"received from {who}"
+    side = f"THE USER SENT to {who}" if m['direction'] == 'sent' else f"received from {who}"
     return f"    {when}, {side}: “{m['subject']}” — {m['snippet'][:160]}"
 
 
@@ -182,7 +182,7 @@ def render(commitments: list, sit: dict) -> str:
         blocks.append(f"Mail from the last {WINDOW_DAYS} days that may concern them, "
                       "oldest first:\n" + "\n".join(parts))
     if sit["calendar"]:
-        blocks.append(f"On his calendar, past {CALENDAR_BACK_DAYS} days to next "
+        blocks.append(f"On the user's calendar, past {CALENDAR_BACK_DAYS} days to next "
                       f"{CALENDAR_DAYS} days:\n"
                       + "\n".join(f"  {line}" for line in sit["calendar"]))
     return "\n\n".join(blocks)
@@ -201,23 +201,23 @@ def describe(commitments: list) -> str:
 
 MAIL_GUIDE = """An email is usually one moving part of something already in motion, so read it against
 everything you know, not alone:
-- "earlier_in_thread" is the conversation so far (his own messages are marked "sent");
-- "you_remember" is what your memory holds that may relate (he tells you things in chat:
-  who he's interviewing with, trips he's planning, people he's dealing with). Use it only
+- "earlier_in_thread" is the conversation so far (the user's own messages are marked "sent");
+- "you_remember" is what your memory holds that may relate (the user tells you things in chat:
+  who the user is interviewing with, trips the user is planning, people the user is dealing with). Use it only
   when it is clearly about the same person or matter;
-- "sender_notes" is what he has told you about this person;
-- his calendar and open commitments are listed with the emails.
-If the email confirms or continues something already on his calendar or already tracked,
+- "sender_notes" is what the user has told you about this person;
+- the user's calendar and open commitments are listed with the emails.
+If the email confirms or continues something already on the user's calendar or already tracked,
 say so ("confirms the Acme interview already on your calendar for Thu 2 PM") and don't ask
-for a reply he has already given or an action already done. If it CHANGES something (a new
+for a reply the user has already given or an action already done. If it CHANGES something (a new
 time, a cancellation, a new ask), say what changed. Mail from a person or company your
-memory shows he is actively dealing with matters, however routine it looks."""
+memory shows the user is actively dealing with matters, however routine it looks."""
 
 
 def thread_so_far(service, thread_id, message_id=None) -> list:
     """The thread's earlier messages, oldest first: [{"direction", "snippet"}]. A recruiter
-    he'd been writing to for a week was digested as "cold outreach he can ignore", and an
-    invite answering his own reply read as a fresh ask: each email was judged alone."""
+    the user had been writing to for a week was digested as "cold outreach the user can ignore", and an
+    invite answering the user's own reply read as a fresh ask: each email was judged alone."""
     if not (service and thread_id):
         return []
     try:
@@ -231,8 +231,8 @@ def thread_so_far(service, thread_id, message_id=None) -> list:
 
 
 def replied_since(service, thread_id, message_id) -> bool:
-    """Did he send anything on the thread AFTER this message? A note written when an email
-    arrived ("she's waiting on your reply") is stale the moment he answers."""
+    """Did the user send anything on the thread AFTER this message? A note written when an email
+    arrived ("she's waiting on your reply") is stale the moment the user answers."""
     if not (service and thread_id and message_id):
         return False
     try:
@@ -279,7 +279,7 @@ def enrich_mail(emails: list, service=None) -> None:
 
 
 def in_motion() -> dict:
-    """His calendar (next 30 days), open commitments and the matters in motion, as prompt
+    """The user's calendar (next 30 days), open commitments and the matters in motion, as prompt
     text."""
     calendar, commitments = [], []
     try:
@@ -306,7 +306,7 @@ KNOW_AHEAD_DAYS = 60
 
 
 def _mail_about(service, about: str, terms: list) -> list:
-    """Recent mail on a subject, sent and received, oldest first. The phrase as he said it
+    """Recent mail on a subject, sent and received, oldest first. The phrase as the user said it
     first (Gmail matches all its words); any single word only if that finds nothing."""
     api = service.users().messages()
     window = (f'newer_than:{KNOW_MAIL_DAYS}d -subject:"Daily Assistant Summary" '
@@ -338,7 +338,7 @@ def know(about: str) -> str:
     """Everything she has on a person, company, trip or topic: memory and past chats,
     mail both ways, calendar (past month and two ahead), commitments open and recently
     closed, and her notes on the person. Each source fails alone; an empty one says so,
-    because "nothing in his mail" is itself an answer."""
+    because "nothing in the user's mail" is itself an answer."""
     about = " ".join((about or "").split())
     terms = sorted(words(about), key=lambda w: (-len(w), w))[:5]
     if not terms:
@@ -400,8 +400,8 @@ def know(about: str) -> str:
     section(f"Mail, last {KNOW_MAIL_DAYS} days, oldest first", from_mail)
     section(f"Calendar, past {KNOW_BACK_DAYS} days to {KNOW_AHEAD_DAYS} days ahead",
             from_calendar)
-    section("Where it stands (the matter, kept current from his mail; his word in chat "
-            "overrides it, so fix it with update_matter when he corrects it)", from_matters)
+    section("Where it stands (the matter, kept current from the user's mail; the user's word in chat "
+            "overrides it, so fix it with update_matter when the user corrects it)", from_matters)
     section("Commitments", from_commitments)
     section("Your notes on people", from_people)
     return (f"Everything on {about!r}. These are parts of one picture: read them together, "

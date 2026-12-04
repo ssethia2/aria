@@ -241,7 +241,7 @@ def update_memory(key: str, value: str) -> str:
         zone = clock.follow(value)
         if zone and clock.hosted():
             from datetime import datetime
-            return (f"Memory successfully updated. His clock now keeps {zone}: "
+            return (f"Memory successfully updated. Their clock now keeps {zone}: "
                     f"it is {datetime.now().strftime('%-I:%M %p')} there.")
     return "Memory successfully updated."
 def send_email(service, to_email, subject, body_text):
@@ -282,7 +282,7 @@ def send_email(service, to_email, subject, body_text):
 @tool
 def draft_email_reply(search_query: str, body: str) -> str:
     """Write a reply to an email as a DRAFT in the user's Gmail — nothing is sent;
-    he reviews and hits send himself. Use when he asks you to draft/answer/respond
+    the user reviews and hits send themselves. Use when the user asks you to draft/answer/respond
     to an email (often one you flagged as a reply owed).
 
     Args:
@@ -541,7 +541,7 @@ def run_email_summary():
     profile_data = load_profile()
     profile_text = json.dumps(profile_data, indent=2) if profile_data else "No specific personal context available."
     # The same picture the engine's screener gets: each email with its thread so far and
-    # what she remembers about it, plus his calendar, commitments and standing rules. The
+    # what she remembers about it, plus their calendar, commitments and standing rules. The
     # briefing used to judge from sender, subject and snippet alone.
     import situation
     from instructions import render_for_prompt
@@ -553,21 +553,21 @@ def run_email_summary():
     prompt = PromptTemplate(
         input_variables=["email_data", "profile_data", "rules", "guide", "calendar",
                          "commitments", "matters"],
-        template='''You are the user's personal assistant, writing the email part of his morning
+        template='''You are the user's personal assistant, writing the email part of their morning
         briefing. For each email, decide if it is "IMPORTANT", "NEWS", or "JUNK/PROMOTION".
 
-        What you know about him:
+        What you know about them:
         {profile_data}
 
-        His standing rules (follow them; they override your defaults):
+        Their standing rules (follow them; they override your defaults):
         {rules}
 
         {guide}
 
-        His calendar, next 30 days:
+        Their calendar, next 30 days:
         {calendar}
 
-        His open commitments:
+        Their open commitments:
         {commitments}
 
         {matters}
@@ -575,8 +575,8 @@ def run_email_summary():
         Emails:
         {email_data}
 
-        Write each summary for him, saying where the matter stands, not just what the
-        email says: connect it to the thread, his calendar, his commitments and what you
+        Write each summary for them, saying where the matter stands, not just what the
+        email says: connect it to the thread, their calendar, their commitments and what you
         remember ("Kim confirmed Thursday 2 PM; it's already on your calendar, nothing to
         do"). Never state a detail that isn't in front of you.
 

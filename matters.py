@@ -1,4 +1,4 @@
-"""The matters in motion in his life, and where each one stands now.
+"""The matters in motion in the user's life, and where each one stands now.
 
 Aria's background side is a set of narrow judges, each shown one slice: the email that just
 arrived, the list of open commitments, one calendar event. None of them held the picture
@@ -8,25 +8,25 @@ interview is today", a nudge pushed a flight that was a friend's, a wait stayed 
 the answer came. A matter is that picture, kept current in one place:
 
     title       what it is ("Acme interview process", "Porto trip (Dec 3)")
-    owner       None when it is his; else whose it is (a friend's booking he forwarded)
+    owner       None when it is the user's; else whose it is (a friend's booking the user forwarded)
     stage       where it stands now
     latest      the newest thing that happened, with its day
     next_step   what happens next, and who does it
     move        'his' | 'theirs' | 'none'
     next_date   when the next step is, only if the mail or calendar states it
-    people      who he deals with on it
-    items       ids of his open commitments that are parts of it
+    people      who the user deals with on it
+    items       ids of the user's open commitments that are parts of it
 
 Every new email, received or sent, is folded in by one judge (`UPDATE_PROMPT`, judge
 "matters" in engine.JUDGES); the model proposes and `apply` checks: it must cite mail it was
 shown, touch a matter that exists, quote any date, and close only with mail behind it. The
-chat agent corrects it when he does ("that flight is Kim's"). Judges read `render()`.
+chat agent corrects it when the user does ("that flight is Kim's"). Judges read `render()`.
 
     python3 matters.py                    # what is in motion now
     python3 matters.py --history 4        # how matter M4 got where it is
     python3 matters.py --seed --days 21   # build the picture from recent mail (once)
 
-Stored beside his commitments in aria_calendar.db (tables matters, matter_events).
+Stored beside the user's commitments in aria_calendar.db (tables matters, matter_events).
 """
 import json
 import re
@@ -36,12 +36,20 @@ from datetime import datetime, timedelta
 FIELDS = ('title', 'owner', 'stage', 'latest', 'next_step', 'move', 'next_date', 'people')
 LIMITS = {'title': 80, 'owner': 40, 'stage': 200, 'latest': 300, 'next_step': 220,
           'people': 200}
-_MOVE_TAG = re.compile(r"\s*\((?:his|their|theirs)(?: move)?\)\s*$", re.I)
-MOVES = ('his', 'theirs', 'none')
+_MOVE_TAG = re.compile(r"\s*\((?:his|the user's|user's|their|theirs)(?: move)?\)\s*$", re.I)
+MOVES = ('his', 'theirs', 'none')    # stored as 'his'; the judges and the chat say "user"
+
+
+def move_value(said):
+    """The stored move for what a judge or the chat said ("user", "theirs", "none"), or None."""
+    said = (said or '').strip().lower()
+    if said in ('user', "the user's", 'user\'s', 'his', 'mine', 'me'):
+        return 'his'
+    return said if said in MOVES else None
 CLOSED_SHOWN_DAYS = 7       # recently closed matters stay visible, so news isn't a "new" one
 DATE_HORIZON_DAYS = 365
 
-# How the judge says "his own": anything here, or his own name, means no other owner.
+# How the judge says "the user's own": anything here, or the user's own name, means no other owner.
 _HIS = {'', 'his', 'him', 'he', 'me', 'mine', 'user', 'the user', 'null', 'none', 'self'}
 
 
@@ -223,7 +231,7 @@ def _day(stamp: str) -> str:
 
 
 def render_one(m: dict) -> str:
-    whose = f" — {m['owner']}'s, not his" if m.get('owner') else ""
+    whose = f" — {m['owner']}'s, not the user's" if m.get('owner') else ""
     lines = [f"M{m['id']} {m['title']}{whose}"]
     if m.get('stage'):
         lines.append(f"   where it stands: {m['stage']}")
@@ -233,7 +241,7 @@ def render_one(m: dict) -> str:
     if m.get('move') == 'theirs':
         nxt += " (their move)" if nxt else "their move"
     elif m.get('move') == 'his':
-        nxt += " (his move)" if nxt else "his move"
+        nxt += " (the user's move)" if nxt else "the user's move"
     if m.get('next_date'):
         nxt += f", {_day(m['next_date'])}"
     if nxt:
@@ -242,7 +250,7 @@ def render_one(m: dict) -> str:
     if m.get('people'):
         tail.append(f"with: {m['people']}")
     if m['items']:
-        tail.append("his items: " + ", ".join(f"#{i}" for i in m['items']))
+        tail.append("the user's items: " + ", ".join(f"#{i}" for i in m['items']))
     tail.append(f"updated {_day(m['updated_at'])}")
     lines.append("   " + " · ".join(tail))
     return "\n".join(lines)
@@ -250,7 +258,7 @@ def render_one(m: dict) -> str:
 
 def render(items: list = None, closed: list = None) -> str:
     """The matters as prompt text. A matter marked as someone else's is context, never
-    his to do."""
+    the user's to do."""
     items = open_matters() if items is None else items
     closed = recently_closed() if closed is None else closed
     if not items and not closed:
@@ -263,12 +271,12 @@ def render(items: list = None, closed: list = None) -> str:
     return out
 
 
-GUIDE = """What is in motion in his life, one matter each: where it stands now, the newest step,
-and whose move it is. It is kept current from every email he gets and sends, so it is newer
+GUIDE = """What is in motion in the user's life, one matter each: where it stands now, the newest step,
+and whose move it is. It is kept current from every email the user gets and sends, so it is newer
 than any single email, note or commitment: where they disagree, it wins. A matter marked as
-someone else's is theirs: never present it as his ("your flight", "your account"); only his
-part in it is his (his items in it, or a next step that is his move). A matter whose move is
-"theirs" is not his to act on."""
+someone else's is theirs: never present it as the user's ("your flight", "your account"); only the user's
+part in it is the user's (the user's items in it, or a next step that is the user's move). A matter whose move is
+"theirs" is not the user's to act on."""
 
 
 def for_prompt() -> str:
@@ -283,7 +291,7 @@ def for_prompt() -> str:
 # ---- folding new mail in ----------------------------------------------------------------
 
 UPDATE_PROMPT = """You keep Aria's picture of what is going on in her user's life: the MATTERS in
-motion. A matter is one thing that unfolds over days or weeks and involves him: an
+motion. A matter is one thing that unfolds over days or weeks and involves the user: an
 application or interview process, a trip, an appointment being arranged, a purchase, return
 or repair, a bill or account problem, a plan with friends or family, a form or case with a
 government office or bank. Each email below is one step in some matter. Fold the new emails
@@ -292,62 +300,62 @@ into the matters, so each one says where it stands NOW.
 For each email:
 - It continues an open or recently closed matter (same thread, same company, person, trip
   or case): update that matter. This is the common case; prefer it to starting a new one.
-- It starts something that will involve him over the coming days: a new matter.
+- It starts something that will involve the user over the coming days: a new matter.
 - It is noise for this purpose (a newsletter, a promotion, a receipt or notice with nothing
   pending, a one-time code on its own, a social notification): leave it out.
 
 For each matter you touch, give its current state:
 - title: what it is, specific ("Acme interview process", "Porto trip (Dec 3)").
-- owner: null when it is his own. When the mail or what you remember shows it is someone
-  else's (a booking in another passenger's name, something he is arranging for a friend or
-  family member, an account that isn't his), that person's name. Keep an owner already set
-  unless the mail clearly says otherwise. His part in someone else's matter (replying to
+- owner: null when it is the user's own. When the mail or what you remember shows it is someone
+  else's (a booking in another passenger's name, something the user is arranging for a friend or
+  family member, an account that isn't the user's), that person's name. Keep an owner already set
+  unless the mail clearly says otherwise. The user's part in someone else's matter (replying to
   them, booking for them) still goes in next_step and move.
 - stage: where it stands now, in a few words.
 - latest: the newest thing that happened, in one sentence starting with its day ("Wed Nov
-  18: he told Sam he can come in after Dec 30").
+  18: the user told Sam the user can come in after Dec 30").
 - next_step: what happens next, and who does it, in one sentence.
-- move: "his" when the next step is his, "theirs" when he is waiting on someone, "none"
+- move: "user" when the next step is the user's, "theirs" when the user is waiting on someone, "none"
   when nothing is pending.
-- next_date: the date of the next step (YYYY-MM-DD) only when the mail or his calendar
+- next_date: the date of the next step (YYYY-MM-DD) only when the mail or the user's calendar
   states it, with date_quote: the words that state it, copied exactly. Else both null.
-- people: the people and organisations he deals with on it.
-- commitments: the ids of his open commitments that are parts of this matter.
+- people: the people and organisations the user deals with on it.
+- commitments: the ids of the user's open commitments that are parts of this matter.
 - closed: true only when the mail shows it is over (the trip happened, the process ended,
   the order arrived and nothing is pending), with "why".
-- phase: only for HIS OWN job application or interview process, where it stands: "applied"
-  (he applied; nothing back but an automatic confirmation), "screening" (a recruiter or
+- phase: only for THE USER'S OWN job application or interview process, where it stands: "applied"
+  (the user applied; nothing back but an automatic confirmation), "screening" (a recruiter or
   first call is being arranged or has happened), "interviewing" (interviews past the first
   call), "final" (the final round or onsite), "offer", or how it ended: "rejected",
-  "withdrawn" (he pulled out), "declined" (he turned down an offer), "accepted". With it,
+  "withdrawn" (the user pulled out), "declined" (the user turned down an offer), "accepted". With it,
   "company" (who is hiring) and "role" (the job title, or null when the mail doesn't say).
-  Else all three null. A confirmation that his application was received starts an
+  Else all three null. A confirmation that the user's application was received starts an
   application matter: their answer is pending. Job alerts are noise, and a recruiter's
-  message is not an application until he answers it with interest.
+  message is not an application until the user answers it with interest.
 
 A later email overrides an earlier one: the matter says how things stand after the newest.
-Write about him in the third person, plainly. Never state anything that isn't in the
-emails, the matters, his calendar or his commitments.
+Write about the user in the third person, plainly. Never state anything that isn't in the
+emails, the matters, the user's calendar or the user's commitments.
 
 Today: {today}
 
-His standing rules:
+The user's standing rules:
 {rules}
 
 Matters:
 {matters}
 
-His open commitments:
+The user's open commitments:
 {commitments}
 
-His calendar:
+The user's calendar:
 {calendar}
 
-New emails, oldest first ("received", or "sent" by him) (JSON):
+New emails, oldest first ("received", or "sent" by the user) (JSON):
 {emails}
 
 Return ONLY a raw JSON array (no markdown), one object per matter that changes:
-[{{"matter": <the M number of the matter as a number, or "new">, "email_ids": ["<ids of the emails this comes from>"], "title": "...", "owner": null or "<name>", "stage": "...", "latest": "...", "next_step": "...", "move": "his" or "theirs" or "none", "next_date": "YYYY-MM-DD" or null, "date_quote": "<words>" or null, "people": ["..."], "commitments": [<ids>], "closed": false, "why": null, "phase": null, "company": null, "role": null}}]
+[{{"matter": <the M number of the matter as a number, or "new">, "email_ids": ["<ids of the emails this comes from>"], "title": "...", "owner": null or "<name>", "stage": "...", "latest": "...", "next_step": "...", "move": "user" or "theirs" or "none", "next_date": "YYYY-MM-DD" or null, "date_quote": "<words>" or null, "people": ["..."], "commitments": [<ids>], "closed": false, "why": null, "phase": null, "company": null, "role": null}}]
 Return [] if no email changes any matter."""
 
 
@@ -386,7 +394,7 @@ def apply(verdict, emails: list, open_ids: set, now: datetime = None, calendar: 
     """Apply the judge's proposed changes after checking each one; returns what was done,
     one line each, for the decision record. A change must cite mail it was shown and an
     open (or recently closed) matter; a date stands only if its words are in that mail or
-    on his calendar; a close needs mail behind it."""
+    on the user's calendar; a close needs mail behind it."""
     import decisions
     now = now or datetime.now()
     by_id = {str(e.get('id')): e for e in emails}
@@ -429,10 +437,10 @@ def apply(verdict, emails: list, open_ids: set, now: datetime = None, calendar: 
             fields['owner'] = owner
         elif target == 'new' or source == 'chat':
             fields['owner'] = None
-        # Mail never takes an owner away: "that flight is Kim's" is his word, and the
+        # Mail never takes an owner away: "that flight is Kim's" is the user's word, and the
         # judge's routine null on the next email must not undo it.
-        if ch.get('move') in MOVES:
-            fields['move'] = ch['move']
+        if move_value(ch.get('move')):
+            fields['move'] = move_value(ch.get('move'))
         evidence = " ".join(" ".join(str(e.get(k) or '') for k in
                                      ('subject', 'snippet', 'text')) for e in cited)
         date = _checked_date(ch, evidence + " " + calendar, now)
@@ -490,12 +498,12 @@ def apply(verdict, emails: list, open_ids: set, now: datetime = None, calendar: 
 
 
 def _application(change: dict, mid, ref, source, now, note):
-    """When the change is a step in his own job application, file it (applications.py)."""
+    """When the change is a step in the user's own job application, file it (applications.py)."""
     if not change.get('phase') or not change.get('company'):
         return
     owner = _clean(change.get('owner'), LIMITS['owner'])
     if owner and not _is_him(owner):
-        return                                       # a friend's job hunt isn't his
+        return                                       # a friend's job hunt isn't the user's
     try:
         import applications
         line = applications.from_mail(mid, _clean(change['company'], 80),
@@ -510,7 +518,7 @@ def _application(change: dict, mid, ref, source, now, note):
 # ---- building the picture once, from recent mail ----------------------------------------
 
 def _recent_mail(service, days: int, most: int = 400) -> list:
-    """His recent mail both ways, oldest first, without bulk mail. Snippets only."""
+    """The user's recent mail both ways, oldest first, without bulk mail. Snippets only."""
     import situation
     api = service.users().messages()
     q = (f'newer_than:{days}d {{in:inbox in:sent}} -category:promotions -category:social '
@@ -581,7 +589,7 @@ def seed(days: int = 21, batch: int = 15, dry_run: bool = False) -> int:
 
 def main(argv=None):
     import argparse
-    p = argparse.ArgumentParser(description="The matters in motion in his life.")
+    p = argparse.ArgumentParser(description="The matters in motion in the user's life.")
     p.add_argument("--seed", action="store_true", help="build them from recent mail")
     p.add_argument("--days", type=int, default=21)
     p.add_argument("--dry-run", action="store_true", help="with --seed: count, don't ask")

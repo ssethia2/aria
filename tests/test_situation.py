@@ -25,7 +25,7 @@ class TestRender(unittest.TestCase):
                              "subject": "Re: Interview slots", "snippet": "Thursday 2pm works",
                              "ts": 1794000000}]}}
         text = situation.render([item(1, "Schedule Acme interview")], sit)
-        self.assertIn("HE SENT to Kim", text)
+        self.assertIn("THE USER SENT to Kim", text)
         self.assertIn("Re: Interview slots", text)
         self.assertIn("Thu Nov 12, 2:00 PM — Acme interview", text)
 
@@ -156,7 +156,7 @@ class TestKnow(unittest.TestCase):
         out = self._know(mail=[{"id": "a", "direction": "sent", "who": "kim@acme.example",
                                 "subject": "Re: Acme interview", "snippet": "Thursday works",
                                 "ts": 1794000000}])
-        for expected in ("He applied to Acme", "HE SENT to kim@acme.example",
+        for expected in ("He applied to Acme", "THE USER SENT to kim@acme.example",
                          "Thu Nov 12, 2:00 PM — Acme interview", "Send Acme references",
                          "done 2026-11-01: Finish Acme assessment"):
             self.assertIn(expected, out)

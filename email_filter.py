@@ -40,8 +40,8 @@ _PAYMENT_REQUEST_RE = re.compile(r"\brequests?\s+\$\s?\d", re.IGNORECASE)
 
 
 def is_never_a_reply(subject: str) -> bool:
-    """Mail whose answer is never an email: calendar invites (he RSVPs in the calendar) and
-    payment requests like "Sam requests $36.00" (he pays or declines in the app). In Aria's
+    """Mail whose answer is never an email: calendar invites (the user RSVPs in the calendar) and
+    payment requests like "Sam requests $36.00" (the user pays or declines in the app). In Aria's
     whole history none of these got an email reply — every one was dropped by hand.
     Still worth flagging in the digest; just never a tracked reply."""
     subject = subject or ""

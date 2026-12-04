@@ -2,7 +2,7 @@
 
 Aria's background side is a handful of single questions put to a model: is this email
 worth flagging, is this commitment already handled, is a nudge worth sending. When one
-got it wrong, the only trace was the message he received; what the judge had been shown
+got it wrong, the only trace was the message the user received; what the judge had been shown
 was gone, so every fix began by guessing. This keeps each question and answer for
 KEEP_DAYS in `decisions.jsonl` (local, gitignored), so that:
 

@@ -211,7 +211,7 @@ class TestRecall(StoreCase):
         memory.log_exchange("Change the Porto Lisbon flight?", "That's TP 202.")
         out = memory.recall("I need to change my flight from Porto to Lisbon")
         self.assertIn("TP 202 on the TravelCo booking. (noted 2026-11-03)", out)
-        self.assertIn("he said: Change the Porto Lisbon flight?", out)
+        self.assertIn("the user said: Change the Porto Lisbon flight?", out)
 
     def test_thin_messages_skip_the_lookup(self):
         memory.store_facts(["Sam likes espresso."], added="2026-10-01")

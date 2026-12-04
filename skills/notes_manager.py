@@ -54,7 +54,7 @@ def write_note_file(title: str, content: str, subdir: str = '') -> str:
 
 @tool
 def create_note(title: str, content: str) -> str:
-    """Save a note for the user — reference info, lists, ideas, plans. You are his
+    """Save a note for the user — reference info, lists, ideas, plans. You are their
     notes system now. NOT for actionable todos (those are commitments) or facts
     about people (those go in their person record)."""
     path = write_note_file(title, content)
@@ -78,7 +78,7 @@ def append_to_note(title_query: str, content: str) -> str:
 @tool
 def search_notes(query: str) -> str:
     """Search the user's notes (including the imported Apple Notes archive).
-    Use when he asks about something he noted down, a list, plan, or reference."""
+    Use when the user asks about something the user noted down, a list, plan, or reference."""
     terms = [t.lower() for t in query.split() if t.strip()]
     if not terms:
         return "Give me something to search for."

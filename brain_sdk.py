@@ -41,7 +41,7 @@ _held_key = None   # the API key, while a turn holds it out of the process env
 def holding_api_key() -> bool:
     """True while a subscription turn holds ANTHROPIC_API_KEY out of the process env (so
     the CLI it spawns can't bill it). The key is configured, only hidden: her own health
-    check, run as a tool inside the turn, told him it was missing."""
+    check, run as a tool inside the turn, told them it was missing."""
     return _held_key is not None
 MIRROR_MAX = 40          # per-thread history mirror cap (fast-path context only)
 MODEL = os.getenv("ARIA_SDK_MODEL", "sonnet")
@@ -126,7 +126,7 @@ def _words(text: str) -> set:
 def _join_reply(texts: list) -> str:
     """Every text block in order, minus one a later block restates. She'd answer, save a
     memory, then answer again ("Good to know — I'll stop treating…" / "Noted — I'll stop
-    flagging…"), and he got both."""
+    flagging…"), and the user got both."""
     kept = []
     for text in texts:
         new = _words(text)
@@ -341,13 +341,13 @@ class SubscriptionBrain:
                       f"handled for you (already answered — context only, do not re-answer):"
                       f"\n{gap}</missed_context>\n\n{prompt}")
         if session is not None and notes:
-            # What the engine texted him since this session's last turn. Without it a
+            # What the engine texted them since this session's last turn. Without it a
             # resumed session never saw its own heads-up, so "yes" to "want me to draft
             # the thank-you?" landed on a session with no idea what it had offered.
             sent = "\n".join(f"{stamp(datetime.fromisoformat(n['at']))} {n['content'][:600]}"
                              for n in notes)
-            prompt = (f"<sent_since_your_last_turn>Your background engine sent him these "
-                      f"messages after your last exchange — he may be replying to one:\n"
+            prompt = (f"<sent_since_your_last_turn>Your background engine sent them these "
+                      f"messages after your last exchange — the user may be replying to one:\n"
                       f"{sent}</sent_since_your_last_turn>\n\n{prompt}")
 
         remembered = _recall(text)

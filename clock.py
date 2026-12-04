@@ -1,10 +1,10 @@
 """Whose clock Aria keeps.
 
 Every time Aria reads or says (quiet hours, "today", "at 5", the weather's check of where
-he is) is the host's local time. On the Mac that travels with him, that is his own clock:
-the Mac moves its time zone when he moves. A server stays in its data centre's zone, so a
-hosted Aria (ARIA_HOSTED=1, set by the server's service units) keeps the zone of where he
-said he is instead: his profile's 'timezone', saved whenever his location is.
+the user is) is the host's local time. On the Mac that travels with the user, that is the user's own clock:
+the Mac moves its time zone when the user moves. A server stays in its data centre's zone, so a
+hosted Aria (ARIA_HOSTED=1, set by the server's service units) keeps the zone of where the user
+said the user is instead: the user's profile's 'timezone', saved whenever the user's location is.
 """
 import os
 import re
@@ -34,8 +34,8 @@ def quiet_hours():
 
 
 def hosted() -> bool:
-    """True on a server: the machine is not with him, so neither its time zone nor its IP
-    address says anything about where he is."""
+    """True on a server: the machine is not with the user, so neither its time zone nor its IP
+    address says anything about where the user is."""
     return os.getenv('ARIA_HOSTED', '').strip().lower() in ('1', 'true', 'yes')
 
 
@@ -61,7 +61,7 @@ def zone_of(place: str):
 
 
 def follow(place: str):
-    """He is in `place` now: save its zone, and on a server start keeping it.
+    """The user is in `place` now: save its zone, and on a server start keeping it.
     Returns the zone, or None if the place couldn't be found."""
     from memory import update_profile
     zone = zone_of(place)
@@ -74,7 +74,7 @@ def follow(place: str):
 
 
 def keep_his_clock():
-    """At start-up on a server, run on the zone he is in. Returns the zone kept, or None
+    """At start-up on a server, run on the zone the user is in. Returns the zone kept, or None
     (not hosted, or nowhere saved: the host's own zone stands)."""
     if not hosted():
         return None
@@ -89,5 +89,5 @@ def keep_his_clock():
         if zone:
             print(f"[clock] keeping {zone} (from {profile['location']})")
             return zone
-    print("[clock] no saved location; keeping the host's zone until he says where he is")
+    print("[clock] no saved location; keeping the host's zone until the user says where the user is")
     return None
