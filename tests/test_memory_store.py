@@ -52,15 +52,15 @@ class StoreCase(unittest.TestCase):
 
 class TestStoreFacts(StoreCase):
     def test_stores_with_date_and_source(self):
-        n = memory.store_facts(["Satvik likes espresso."], added="2026-10-14")
+        n = memory.store_facts(["Alex likes espresso."], added="2026-10-14")
         self.assertEqual(n, 1)
         got = self.col.get(include=["documents", "metadatas"])
-        self.assertEqual(got["documents"], ["Satvik likes espresso."])
+        self.assertEqual(got["documents"], ["Alex likes espresso."])
         self.assertEqual(got["metadatas"][0], {"added": "2026-10-14", "source": "compaction"})
 
     def test_skips_exact_duplicates_ignoring_case_and_spacing(self):
-        memory.store_facts(["Satvik likes espresso."], added="2026-10-01")
-        n = memory.store_facts(["satvik  likes ESPRESSO.", "Satvik runs on Sundays.", ""],
+        memory.store_facts(["Alex likes espresso."], added="2026-10-01")
+        n = memory.store_facts(["alex  likes ESPRESSO.", "Alex runs on Sundays.", ""],
                                added="2026-10-14")
         self.assertEqual(n, 1)
         self.assertEqual(self.col.count(), 2)
@@ -80,7 +80,7 @@ class TestStoreFacts(StoreCase):
             return [_vec(t) for t in texts]
         self.emb.embed_documents.side_effect = quota_once
         with patch.object(memory.time, "sleep") as sleep:
-            n = memory.store_facts(["Satvik likes espresso."], added="2026-10-14")
+            n = memory.store_facts(["Alex likes espresso."], added="2026-10-14")
         self.assertEqual(n, 1)
         sleep.assert_called_once()
 
@@ -91,7 +91,7 @@ class TestStoreFacts(StoreCase):
         self.assertEqual(self.col.count(), 0)
 
     def test_matches_how_existing_vectors_were_made(self):
-        memory.store_facts(["Satvik likes espresso."], added="2026-10-14")
+        memory.store_facts(["Alex likes espresso."], added="2026-10-14")
         self.assertEqual(self.emb.embed_documents.call_args.kwargs["task_type"], "RETRIEVAL_QUERY")
 
     def test_no_cap(self):
@@ -101,11 +101,11 @@ class TestStoreFacts(StoreCase):
 
 class TestSearchShowsDates(StoreCase):
     def test_dated_and_undated_results(self):
-        memory.store_facts(["Satvik likes espresso."], added="2026-10-14")
-        self.col.add(ids=["old"], documents=["Satvik likes tea."], embeddings=[_vec("tea")])
+        memory.store_facts(["Alex likes espresso."], added="2026-10-14")
+        self.col.add(ids=["old"], documents=["Alex likes tea."], embeddings=[_vec("tea")])
         out = memory._search_memory("drinks")
-        self.assertIn("- Satvik likes espresso. (noted 2026-10-14)", out)
-        self.assertIn("- Satvik likes tea.", out)
+        self.assertIn("- Alex likes espresso. (noted 2026-10-14)", out)
+        self.assertIn("- Alex likes tea.", out)
         self.assertNotIn("tea. (noted", out)
 
     def test_returns_five_by_default(self):
@@ -141,9 +141,9 @@ class TestImportColdStorage(StoreCase):
                      embeddings=[_vec("icloud")])
         self.llm = MagicMock()
         self.llm.invoke.side_effect = lambda msgs: MagicMock(content=(
-            "# IDENTITY\n- Satvik prefers tea.\n2. Ashley's birthday is March 14"
+            "# IDENTITY\n- Alex prefers tea.\n2. Nadia's birthday is March 14"
             if "June" in msgs[1].content else
-            "Satvik switched to coffee in August 2026.\nRohan hikes on Saturdays."))
+            "Alex switched to coffee in August 2026.\nTheo hikes on Saturdays."))
         self.dir_patch = patch.object(import_cold_storage, "COLD_STORAGE_DIR", self.dir)
         self.llm_patch = patch.object(import_cold_storage, "get_llm", return_value=self.llm)
         self.dir_patch.start()
@@ -161,10 +161,10 @@ class TestImportColdStorage(StoreCase):
     def test_imports_dated_facts_and_removes_pointers(self):
         self.assertEqual(import_cold_storage.main([]), 0)
         docs = self._docs()
-        self.assertEqual(docs["Ashley's birthday is March 14"],
+        self.assertEqual(docs["Nadia's birthday is March 14"],
                          {"added": "2026-06-20",
                           "source": "archive:memory_archive_20260620_080122.txt"})
-        self.assertEqual(docs["Rohan hikes on Saturdays."]["added"], "2026-10-10")
+        self.assertEqual(docs["Theo hikes on Saturdays."]["added"], "2026-10-10")
         self.assertNotIn(self.POINTER, docs)                        # pointer gone
         self.assertIn("The user's iCloud storage is full.", docs)   # existing facts untouched
         self.assertNotIn("IDENTITY", " ".join(docs))                # headings skipped

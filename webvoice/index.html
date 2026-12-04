@@ -161,10 +161,10 @@ const ESCALATE = { functionDeclarations: [{
     properties: { request: { type: "STRING", description: "the user's request in their words" } },
     required: ["request"] } }] };
 
-const SYSTEM = "You are Aria, talking with Satvik out loud. Keep replies short, warm, and " +
-  "natural — never an essay, never markdown. Handle casual chat yourself. For anything that " +
-  "needs his memory, email, calendar, reminders, notes, music, the web, or any multi-step " +
-  "task, call escalate_to_aria with his request, then speak back what it returns.";
+const SYSTEM = "You are Aria, talking out loud with the person you assist. Keep replies short, " +
+  "warm, and natural — never an essay, never markdown. Handle casual chat yourself. For anything " +
+  "that needs their memory, email, calendar, reminders, notes, music, the web, or any multi-step " +
+  "task, call escalate_to_aria with their request, then speak back what it returns.";
 
 let session = null;
 // Token arrives in the URL (?t=…) on first open. The home-screen PWA launches from the

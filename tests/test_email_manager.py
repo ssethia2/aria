@@ -98,7 +98,7 @@ class TestDraftReply(unittest.TestCase):
             .execute.return_value = {
                 'threadId': 'thread9',
                 'payload': {'headers': [
-                    {'name': 'From', 'value': 'Rohan <rohan@x.com>'},
+                    {'name': 'From', 'value': 'Theo <theo@x.com>'},
                     {'name': 'Subject', 'value': 'Trip plans?'},
                     {'name': 'Message-ID', 'value': '<abc@mail>'}]}}
         return service
@@ -107,7 +107,7 @@ class TestDraftReply(unittest.TestCase):
         service = self._service()
         with patch.object(email_manager, 'get_gmail_service', return_value=service):
             msg = email_manager.draft_email_reply.invoke({
-                'search_query': 'from:rohan trip', 'body': 'Listings coming Friday!'})
+                'search_query': 'from:theo trip', 'body': 'Listings coming Friday!'})
         draft_call = service.users.return_value.drafts.return_value.create
         draft_call.assert_called_once()
         self.assertEqual(draft_call.call_args.kwargs['body']['message']['threadId'], 'thread9')
@@ -164,10 +164,10 @@ class TestAllowlistFailSafe(unittest.TestCase):
         import os
         allow_path = os.path.join(os.path.dirname(os.path.dirname(
             os.path.abspath(email_manager.__file__))), 'allow.json')
-        with patch.dict('os.environ', {'USER_EMAIL': 'satvik@example.com'}), \
+        with patch.dict('os.environ', {'USER_EMAIL': 'alex@example.com'}), \
              patch('builtins.open', side_effect=FileNotFoundError):
             result = email_manager._load_local_allowlist()
-        self.assertEqual(result, ['satvik@example.com'])
+        self.assertEqual(result, ['alex@example.com'])
 
 
 def _b64(text):
@@ -200,9 +200,9 @@ class TestReadEmailThread(unittest.TestCase):
 
     def test_returns_thread_contents(self):
         svc = self._service([{'id': 't1', 'snippet': 'We should book'}], {'t1': [
-            _gmail_msg('Rohan <r@x.com>', 'Launch plan', 'We should book flights for July.')]})
+            _gmail_msg('Theo <r@x.com>', 'Launch plan', 'We should book flights for July.')]})
         out = self._read(svc, 'launch plan')
-        self.assertIn('Rohan', out)
+        self.assertIn('Theo', out)
         self.assertIn('Launch plan', out)
         self.assertIn('book flights', out)
 

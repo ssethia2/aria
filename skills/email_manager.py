@@ -287,7 +287,7 @@ def draft_email_reply(search_query: str, body: str) -> str:
 
     Args:
         search_query: Gmail search to find the email being replied to
-            (e.g. 'from:rohan trip plans', 'subject:"apartment listings"').
+            (e.g. 'from:theo trip plans', 'subject:"apartment listings"').
         body: The reply text, written in the user's voice — concise, no signature.
     """
     import email_backend
@@ -405,7 +405,7 @@ def _search(service, kind, query, n):
 def read_email_thread(search_query: str) -> str:
     """Search the user's Gmail and read what comes back: the top matching threads (newest
     first, each with sender, subject, date and a snippet), then the newest one in full.
-    Use it for "what's the X email about?" / "what did Rohan say?", and to CHECK whether
+    Use it for "what's the X email about?" / "what did Theo say?", and to CHECK whether
     something happened (a test taken, an application moving forward, a payment going
     through) — the proof is often a different sender further down the list, like a test
     platform's "thanks for taking" email or an interview invite. To read another match in
@@ -415,7 +415,7 @@ def read_email_thread(search_query: str) -> str:
 
     Args:
         search_query: a Gmail search, in the user's words
-            (e.g. 'launch plan', 'from:rohan trip', 'subject:"apartment listings"').
+            (e.g. 'launch plan', 'from:theo trip', 'subject:"apartment listings"').
     """
     import email_backend
     if email_backend.using_app_password():

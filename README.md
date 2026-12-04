@@ -6,8 +6,8 @@ Most "AI assistants" are a chat box with a system prompt that cannot handle larg
 
 ```
 You:  btw I told my dad I'd help him set up his new phone this weekend,
-      and it's my girlfriend Priya's birthday on June 28
-Aria: Both tracked 📱🎂 — helping your dad this Saturday, and Priya's birthday
+      and it's my girlfriend Lena's birthday on June 28
+Aria: Both tracked 📱🎂 — helping your dad this Saturday, and Lena's birthday
       on the 28th (I'll remind you yearly). What are her favorite flowers, by the way?
 
          …later, unprompted…

@@ -76,7 +76,7 @@ def remember_person(name: str, relation: str = None, birthday_iso: str = None,
     fact about them. This is how "my girlfriend" becomes a real person you know.
 
     Args:
-        name: Canonical name (e.g. "Priya"). Updates the existing record if known.
+        name: Canonical name (e.g. "Lena"). Updates the existing record if known.
         relation: Their relation to the user (e.g. "girlfriend", "dad", "friend",
             "coworker").
         birthday_iso: Their birthday as YYYY-MM-DD (use year 1900 if year unknown).

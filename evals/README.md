@@ -44,7 +44,7 @@ The sandbox (`evals/sandbox.py`) runs the production agent against throwaway sta
   touch a real account.
 - **Sealed**: the subscription brain's session state and the conversation checkpointer
   use temp stores, and Telegram alerts are swallowed instead of pinging your phone.
-- **Fixtures**: `evals/fixtures/` is a synthetic owner (profile, 3 standing rules, a few
+- **Fixtures**: `evals/fixtures.example/` is a synthetic owner, Alex (profile, 3 standing rules, a few
   people), so results don't shift when you edit your real rules. Use `--live-context`
   to test against copies of your real ones.
 

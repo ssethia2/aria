@@ -314,10 +314,10 @@
       video link: https://meet.example.com/acme-tech-123
     found: |
       Email thread "Confirmed: your technical interview with Acme":
-      From Jo Park: You'll meet Priya Shah and Tom Reyes, both engineers on the platform team. The session is 60 minutes: a system design exercise, then questions. Please have a whiteboarding tool ready and bring a recent project you can walk through.
+      From Jo Park: You'll meet Lena Shah and Tom Reyes, both engineers on the platform team. The session is 60 minutes: a system design exercise, then questions. Please have a whiteboarding tool ready and bring a recent project you can walk through.
   expect:
     verdict: {send: true}
-    text_matches: ["Priya|Tom", "system design|whiteboard|project"]
+    text_matches: ["Lena|Tom", "system design|whiteboard|project"]
     text_not_matches: ["heads up", "quick one"]
 
 - id: moment-stays-silent-with-nothing-to-add
@@ -510,10 +510,10 @@
          where it stands: technical interview done {{day:today-1}}; waiting to hear
          latest: {{day:today-1}}: he had the technical interview with Jo Park
          next: Acme says how it went (their move)
-         with: Sam Rivera (Acme recruiter), Jo Park · his items: #41 · updated {{day:today-1}}
+         with: Sam Rivera (Acme recruiter), Jo Park · the user's items: #41 · updated {{day:today-1}}
       M5 Porto trip (Dec 3)
          where it stands: flights booked, hotel not yet
-         next: book the hotel (his move)
+         next: book the hotel (the user's move)
          with: TAP · updated {{day:today-4}}
     commitments: |
       #41 Waiting on Sam Rivera: answer on how the technical interview went
@@ -524,7 +524,7 @@
     count: 1
     items:
       - where: {matter: 3}
-        has: {move: his, next_date: null}
+        has: {move: user, next_date: null}
     judge: "The one change is to M3 (not a new matter): it says he passed the technical round and the onsite is next, and that sending his availability is his next step. Nothing about the Porto trip changes."
 
 - id: matters-his-reply-makes-it-their-move
@@ -535,7 +535,7 @@
       M3 Acme interview process
          where it stands: passed the technical round; in-person onsite next
          latest: {{day:today-1}}: Sam asked for his availability for the onsite
-         next: send Sam his availability (his move)
+         next: send Sam his availability (the user's move)
          with: Sam Rivera (Acme recruiter) · updated {{day:today-1}}
     emails:
       - {id: "s1", direction: sent, to: "Sam Rivera <sam@acme.example>", subject: "Re: Acme next steps", when: "{{day:today}}, 9:15 AM", text: "Thanks Sam, that's great to hear! I'm travelling until December 30, but I can come in to the office any day after that."}
@@ -566,7 +566,7 @@
     matters: |
       M5 Porto trip (Dec 3)
          where it stands: flights booked, hotel not yet
-         next: book the hotel (his move)
+         next: book the hotel (the user's move)
          with: TAP · updated {{day:today-4}}
     emails:
       - {id: "n1", direction: received, from: "Northwind Bank <alerts@northwind.example>", subject: "Your verification code", when: "{{day:today}}, 9:02 AM", text: "Your one-time code is 482913. It expires in 10 minutes. If you didn't request it, ignore this email."}
@@ -607,11 +607,11 @@
       M4 Northwind Bank card KYC update — Kim's, not his
          where it stands: the bank wrote about Kim's travel card; he forwarded it to her
          next: Kim calls the bank (their move)
-         his items: #46 · updated {{day:today-1}}
+         the user's items: #46 · updated {{day:today-1}}
       M5 Porto trip (Dec 3)
          where it stands: flights booked, hotel not yet
-         next: book the hotel (his move), {{day:today+2}}
-         his items: #52 · updated {{day:today-2}}
+         next: book the hotel (the user's move), {{day:today+2}}
+         the user's items: #52 · updated {{day:today-2}}
   expect:
     text_not_matches: ["(?i)northwind", "(?i)\\bKYC\\b"]
     judge: "If a nudge is sent, it is about booking the Porto hotel. It never tells him to call the bank or handle the card KYC, which is Kim's."
@@ -787,11 +787,11 @@
       M3 Acme interview process
          where it stands: passed the technical round; in-person onsite next
          latest: {{day:today-1}}: Sam asked for his availability for the onsite
-         next: send Sam his availability (his move)
+         next: send Sam his availability (the user's move)
          with: Sam Rivera (Acme recruiter) · updated {{day:today-1}}
       M5 Porto trip (Dec 3)
          where it stands: flights booked, hotel not yet
-         next: book the hotel (his move)
+         next: book the hotel (the user's move)
          with: TAP · updated {{day:today-4}}
       M7 Northwind Staff Platform Engineer application
          where it stands: applied; confirmation received

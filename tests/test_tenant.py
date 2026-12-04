@@ -150,12 +150,12 @@ class TestGuestCalendarLink(unittest.TestCase):
 
     def test_timed_event_link_has_correct_dates_and_title(self):
         from skills.google_calendar import add_to_calendar
-        out = add_to_calendar.invoke({"title": "Dinner with Priya", "date_iso": "2026-07-04",
+        out = add_to_calendar.invoke({"title": "Dinner with Lena", "date_iso": "2026-07-04",
                                       "start_time": "19:00", "end_time": "20:30"})
         self.assertIn("calendar.google.com/calendar/render", out)
         self.assertIn("action=TEMPLATE", out)
         self.assertIn("20260704T190000%2F20260704T203000", out)  # start/end, url-encoded
-        self.assertIn("Dinner+with+Priya", out)
+        self.assertIn("Dinner+with+Lena", out)
 
     def test_all_day_event_uses_exclusive_end_date(self):
         from skills.google_calendar import add_to_calendar

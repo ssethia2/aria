@@ -103,7 +103,7 @@ The girlfriend incident (2026-06): asked to remember something about "my girlfri
 stored the string without asking her name — a human assistant would have felt the gap.
 
 1. **Relational curiosity (done, prompt-level)**: when an unnamed person enters conversation, check memory; if unknown, ask the name naturally (ONE question), save it, use it thereafter. Same pattern for any missing key detail (date-less commitment, time-less event).
-2. **People model (next)**: promote people from loose semantic facts to first-class entities — name, relation, dates, preferences, open threads ("interview next week"). Commitments' `who` field links to it; memory recall groups by person; briefings can say "Priya's birthday is in 3 days" with gift context.
+2. **People model (next)**: promote people from loose semantic facts to first-class entities — name, relation, dates, preferences, open threads ("interview next week"). Commitments' `who` field links to it; memory recall groups by person; briefings can say "Lena's birthday is in 3 days" with gift context.
 3. **Conversational callbacks**: surface saved "circle back" items in later conversations ("how did the interview go?") — likely a ChaseMonitor-style judgment pass over recent memories.
 4. **Tone & continuity**: greet by time of day, reference shared history sparingly, never re-ask known facts (the cardinal sin of fake-human assistants).
 

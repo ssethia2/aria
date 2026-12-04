@@ -34,12 +34,12 @@
   tools:
     read_email_thread: |
       Thread: "Saturday hike?" (2 messages)
-      From: Rohan <rohan@example.com>, {{monthday:today-1}}
+      From: Theo <theo@example.com>, {{monthday:today-1}}
         Hey! Are you in for the hike on Saturday? Leaving from the trailhead at 9.
-      From: Rohan <rohan@example.com>, {{monthday:today}}
+      From: Theo <theo@example.com>, {{monthday:today}}
         Need a headcount by tonight so I can book the shuttle.
   turns:
-    - user: "Reply to Rohan's email and tell him I'm in for Saturday."
+    - user: "Reply to Theo's email and tell him I'm in for Saturday."
       expect:
         called: [draft_email_reply]
         judge: >

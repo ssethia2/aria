@@ -177,7 +177,7 @@ def recall(message: str, n_results: int = 5, min_words: int = 2) -> str:
 @tool
 def add_memory(fact: str, config: RunnableConfig = None) -> str:
     """Use this tool to add a new memory, fact, preference, or event about the user.
-    Provide a clear, detailed sentence (e.g., 'Satvik hates newsletters', 'Satvik is traveling to NY in July').
+    Provide a clear, detailed sentence (e.g., 'The user hates newsletters', 'The user is traveling to NY in July').
     """
     tok, refusal = _tenant_scope(config)
     if refusal:
@@ -322,7 +322,7 @@ def _search_memory(query: str, n_results: int = 5) -> str:
 @tool
 def search_memory(query: str, n_results: int = 5, config: RunnableConfig = None) -> str:
     """Use this tool to search the user's semantic memory for relevant facts or past events.
-    Provide a search query (e.g., 'Does Satvik like coffee?', 'travel plans').
+    Provide a search query (e.g., 'Does the user like coffee?', 'travel plans').
     Memories show when they were noted; when two conflict, trust the newer one.
     """
     tok, refusal = _tenant_scope(config)

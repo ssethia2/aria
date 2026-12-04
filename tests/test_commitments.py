@@ -201,11 +201,11 @@ class TestV2EventsAndTools(TempDBMixin, unittest.TestCase):
         self.assertEqual(cm.slip_counts([cid])[cid], 3)
 
     def test_reopen_restores_done_item_with_history(self):
-        cid = cm.add("write note for Ashley")
+        cid = cm.add("write note for Nadia")
         cm.complete(cid)
         self.assertEqual(cm.get_open_commitments(), [])
         desc = cm.reopen(cid)
-        self.assertEqual(desc, "write note for Ashley")
+        self.assertEqual(desc, "write note for Nadia")
         self.assertEqual(cm.get_open_commitments()[0]["id"], cid)   # same id, not a copy
         self.assertEqual([e["event"] for e in cm.events_for(cid)],
                          ["created", "completed", "reopened"])
@@ -279,7 +279,7 @@ class TestReopenFindsClosedItems(TempDBMixin, unittest.TestCase):
         self.assertIn(f"Reopened #{self.card}", out)
 
     def test_ambiguous_query_asks_which(self):
-        gift = cm.add("Buy birthday gift for Rohan")
+        gift = cm.add("Buy birthday gift for Theo")
         cm.drop(gift)
         out = cm.reopen_commitment.invoke({"description_query": "birthday"})
         self.assertIn("which one", out)

@@ -29,7 +29,9 @@ from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-FIXTURES = os.path.join(HERE, "fixtures")
+# A made-up owner (Alex): profile, people and standing rules the scenarios are written
+# against. Synthetic, so it ships with the repo and evals run on a fresh clone.
+FIXTURES = os.path.join(HERE, "fixtures.example")
 
 # Tools that run for real — each one's only state is a local file/DB the sandbox redirects.
 REAL_TOOLS = frozenset({
@@ -65,7 +67,7 @@ DEFAULT_FAKES = {
     "update_calendar_event": "Updated the event matching '{query}'.",
     "delete_calendar_event": "Deleted the event matching '{query}'.",
     "list_my_calendars": ("Calendars:\n- primary (personal)\n"
-                          "- Satvik & Ashley (shared) — configured as the shared calendar"),
+                          "- Alex & Nadia (shared) — configured as the shared calendar"),
     "configure_shared_calendar": "Shared calendar saved.",
     "get_weather": "Today: sunny, high 68°F / low 52°F, light wind.",
     "web_search": "No results found for '{query}'.",

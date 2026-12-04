@@ -28,11 +28,11 @@ class TestModeSelection(unittest.TestCase):
 
 class TestParsing(unittest.TestCase):
     def test_parse_extracts_headers_and_snippet(self):
-        raw = (b"From: Rohan <rohan@x.com>\r\nSubject: Trip plans?\r\n"
+        raw = (b"From: Theo <theo@x.com>\r\nSubject: Trip plans?\r\n"
                b"Message-ID: <abc@mail>\r\nContent-Type: text/plain\r\n\r\n"
                b"Hey, any update on the trip?\r\n")
         d = eb._parse(raw)
-        self.assertEqual(d['sender'], 'Rohan <rohan@x.com>')
+        self.assertEqual(d['sender'], 'Theo <theo@x.com>')
         self.assertEqual(d['subject'], 'Trip plans?')
         self.assertEqual(d['id'], '<abc@mail>')
         self.assertIn('update on the trip', d['snippet'])
@@ -47,7 +47,7 @@ class TestSend(unittest.TestCase):
         env = {'USER_EMAIL': 'me@gmail.com', 'EMAIL_APP_PASSWORD': 'app-pw'}
         with patch.dict('os.environ', env, clear=False), \
              patch.object(eb.smtplib, 'SMTP', return_value=cm):
-            ok = eb.smtp_send('rohan@x.com', 'Re: Trip', 'On it!', in_reply_to='<abc@mail>')
+            ok = eb.smtp_send('theo@x.com', 'Re: Trip', 'On it!', in_reply_to='<abc@mail>')
         self.assertTrue(ok)
         smtp.starttls.assert_called_once()
         smtp.login.assert_called_once_with('me@gmail.com', 'app-pw')
@@ -62,7 +62,7 @@ class TestSend(unittest.TestCase):
         env = {'USER_EMAIL': 'me@gmail.com', 'EMAIL_APP_PASSWORD': 'app-pw'}
         with patch.dict('os.environ', env, clear=False), \
              patch.object(eb, '_imap', return_value=m):
-            ok = eb.imap_create_draft('rohan@x.com', 'Re: Trip', 'draft body')
+            ok = eb.imap_create_draft('theo@x.com', 'Re: Trip', 'draft body')
         self.assertTrue(ok)
         self.assertEqual(m.append.call_args.args[0], '[Gmail]/Drafts')
 

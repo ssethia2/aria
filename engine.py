@@ -489,7 +489,7 @@ Return [] if none — that should be the common case."""
     @classmethod
     def _email_names_it(cls, commitment: dict, email: dict, open_items: dict) -> bool:
         """Hard check on the model's pick: the email must contain a word that only THIS
-        commitment has ("acme", "rohan"). In a dry run over two weeks of real mail the
+        commitment has ("acme", "theo"). In a dry run over two weeks of real mail the
         light model pinned one email's "I just completed the assessment" on an unrelated item
         — the wrong-item close that COMPLETION IS DESTRUCTIVE exists to prevent."""
         others = set().union(*(cls._words(c['description']) for cid, c in open_items.items()
@@ -1556,7 +1556,7 @@ class HealthMonitor(Monitor):
 
 
 class InsightMonitor(Monitor):
-    """Proactive intelligence — the 'is there anything actually worth telling Satvik?'
+    """Proactive intelligence — the 'is there anything actually worth telling the user?'
     pass. Twice a day it looks ACROSS calendar + commitments + weather together and
     surfaces ONE non-obvious, useful thing a sharp human assistant would mention — a
     conflict, a good window to clear an aging task, weather that breaks a plan, a

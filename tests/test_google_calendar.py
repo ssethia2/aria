@@ -175,7 +175,7 @@ class TestFetchDedupe(TempConfigMixin, unittest.TestCase):
             self.assertIsNone(gc.fetch_events())
 
     def _two_calendar_service(self):
-        """personal has 'Dentist' + mirrored 'Dinner'; shared has 'Dinner' + Ashley's
+        """personal has 'Dentist' + mirrored 'Dinner'; shared has 'Dinner' + Nadia's
         'Girls night' (shared-only)."""
         service = MagicMock()
         dinner = {'summary': 'Dinner', 'start': {'dateTime': '2026-07-20T19:00:00-04:00'}}
@@ -249,7 +249,7 @@ class TestFetchDedupe(TempConfigMixin, unittest.TestCase):
 class TestConfig(TempConfigMixin, unittest.TestCase):
     def test_configure_tool_roundtrip(self):
         msg = gc.configure_shared_calendar.invoke({
-            'calendar_id': 'abc@group.calendar.google.com', 'label': 'Satvik+GF'})
+            'calendar_id': 'abc@group.calendar.google.com', 'label': 'Alex+Nadia'})
         self.assertIn('Saved', msg)
         self.assertEqual(gc._load_config()['shared_calendar_id'],
                          'abc@group.calendar.google.com')

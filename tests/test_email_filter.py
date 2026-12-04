@@ -14,7 +14,7 @@ class TestIsBulk(unittest.TestCase):
 
     def test_no_unsubscribe_is_not_bulk(self):
         # A real person, or transactional mail (bill/security/travel) — must reach the LLM.
-        self.assertFalse(is_bulk({'sender': 'Rohan <rohan@x.com>', 'subject': 'Trip?'}))
+        self.assertFalse(is_bulk({'sender': 'Theo <theo@x.com>', 'subject': 'Trip?'}))
         self.assertFalse(is_bulk({'sender': 'no-reply@bank.com', 'subject': 'Security alert',
                                   'list_unsubscribe': ''}))
 

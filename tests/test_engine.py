@@ -408,8 +408,8 @@ class TestNoreplyFilter(unittest.TestCase):
 
     def test_humans_pass(self):
         from email_filter import is_noreply_sender
-        for f in ("Kim <kim@company.com>", "Rohan <rohan@x.com>",
-                  "Ashley Mareira <ash@gmail.com>"):
+        for f in ("Kim <kim@company.com>", "Theo <theo@x.com>",
+                  "Nadia Ortiz <nadia@example.com>"):
             self.assertFalse(is_noreply_sender(f), f)
 
 
@@ -494,7 +494,7 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
             .execute.return_value = {
                 'payload': {'headers': [
                     {'name': 'Subject', 'value': 'Trip plans?'},
-                    {'name': 'From', 'value': 'Rohan <rohan@x.com>'}]},
+                    {'name': 'From', 'value': 'Theo <theo@x.com>'}]},
                 'snippet': 'hey, any update on the trip?'}
         return service
 
@@ -509,14 +509,14 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         with patch('skills.email_manager.get_gmail_service',
                    return_value=self._service(['m1'])), \
              patch.object(engine, '_get_llm', return_value=self._llm(
-                 '[{"id": "m1", "reason": "Rohan awaits a reply", "needs_reply": true}]')), \
+                 '[{"id": "m1", "reason": "Theo awaits a reply", "needs_reply": true}]')), \
              patch('skills.commitment_manager.add', return_value=7) as add:
             out = mon.check(state)
         self.assertEqual(out, [])                          # NO instant ping
         self.assertEqual(len(state["pending_digest"]), 1)  # held for the digest
         add.assert_called_once()
         self.assertEqual(add.call_args.kwargs['kind'], 'reply_owed')
-        self.assertIn('Rohan', add.call_args.kwargs['who'])
+        self.assertIn('Theo', add.call_args.kwargs['who'])
         # No fabricated deadline: the sender set none, so we track it UNDATED
         # ("I was making up due dates" — never again).
         self.assertIsNone(add.call_args.kwargs.get('due_date'))
@@ -840,16 +840,16 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
     def test_replies_owed_and_recurring_items_are_never_offered(self):
         """reply_owed has its own sent-mail check; birthdays roll forward, never close."""
         import skills.commitment_manager as cm
-        cm.add("Reply to Rohan: Trip plans?", kind='reply_owed')
+        cm.add("Reply to Theo: Trip plans?", kind='reply_owed')
         cm.add("Mom's birthday", kind='people_date', due_date='2027-03-14', recurring='yearly')
-        service = self._mail(sent=[('s1', 'Re: Trip plans?', 'Rohan <r@x.com>', 'Sounds good')])
+        service = self._mail(sent=[('s1', 'Re: Trip plans?', 'Theo <r@x.com>', 'Sounds good')])
         out, llm = self._check(service)
         llm.invoke.assert_not_called()
         self.assertEqual(len(cm.get_open_commitments()), 2)
 
     def test_proof_check_failure_never_blocks_the_digest(self):
         mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30), evening_digest=True)
-        state = {"pending_digest": [{"sender": "Rohan <r@x.com>", "subject": "Trip plans?",
+        state = {"pending_digest": [{"sender": "Theo <r@x.com>", "subject": "Trip plans?",
                                      "reason": "awaiting reply"}]}
         with patch.object(mon, '_screen_new_mail', return_value=[]), \
              patch.object(mon, '_close_proven', side_effect=RuntimeError("Gmail down")):
@@ -860,7 +860,7 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
     def test_evening_flush_sends_one_digest_then_stays_quiet(self):
         mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30), evening_digest=True)
         state = {"pending_digest": [
-            {"sender": "Rohan <rohan@x.com>", "subject": "Trip plans?",
+            {"sender": "Theo <theo@x.com>", "subject": "Trip plans?",
              "reason": "awaiting reply", "tracked": "#7"}],
             "seen_ids": [], "last_check_ts": 0}
         with patch('skills.email_manager.get_gmail_service', return_value=self._service([])):
@@ -967,7 +967,7 @@ class TestDigestAsOfNow(unittest.TestCase):
 
 
 class TestChaseMonitor(TempStateMixin, unittest.TestCase):
-    OPEN = [{"id": 3, "description": "Reply to Rohan", "kind": "reply_owed", "who": "Rohan",
+    OPEN = [{"id": 3, "description": "Reply to Theo", "kind": "reply_owed", "who": "Theo",
              "due_date": "2026-06-08", "due_time": None, "recurring": None,
              "status": "open", "source": "email", "created_at": "2026-06-05 10:00:00"}]
 
@@ -978,14 +978,14 @@ class TestChaseMonitor(TempStateMixin, unittest.TestCase):
 
     def test_nudge_sent_once_per_day_and_ids_recorded(self):
         mon = ChaseMonitor(now_fn=lambda: datetime(2026, 6, 10, 14, 0))
-        llm = self._llm('{"send": true, "message": "Rohan is still waiting on you!", "commitment_ids": [3]}')
+        llm = self._llm('{"send": true, "message": "Theo is still waiting on you!", "commitment_ids": [3]}')
         state = {}
         with patch('skills.commitment_manager.get_open_commitments', return_value=list(self.OPEN)), \
              patch.object(engine, '_get_llm', return_value=llm):
             first = mon.check(state)
             second = mon.check(state)
         self.assertEqual(len(first), 1)
-        self.assertIn("Rohan", first[0].text)
+        self.assertIn("Theo", first[0].text)
         self.assertEqual(state["nudged"]["3"], "2026-06-10")
         self.assertEqual(second, [])              # one nudge per day, max
         llm.invoke.assert_called_once()           # and no second LLM spend
@@ -1034,7 +1034,7 @@ class TestHealthMonitor(TempStateMixin, unittest.TestCase):
 class TestInsightMonitor(TempStateMixin, unittest.TestCase):
     def _mon(self, hour=11):
         m = InsightMonitor(now_fn=lambda: datetime(2026, 6, 12, hour, 0))
-        m._gather = lambda: "OPEN COMMITMENTS:\n#3 Reply to Priya — due 2026-06-09 OVERDUE"
+        m._gather = lambda: "OPEN COMMITMENTS:\n#3 Reply to Lena — due 2026-06-09 OVERDUE"
         return m
 
     def _llm(self, verdict_json):
@@ -1051,12 +1051,12 @@ class TestInsightMonitor(TempStateMixin, unittest.TestCase):
     def test_one_insight_per_halfday(self):
         m = self._mon(hour=11)
         with patch('llm_router.get_llm',
-                   return_value=self._llm('{"send": true, "insight": "Free morning — clear the Priya reply."}')):
+                   return_value=self._llm('{"send": true, "insight": "Free morning — clear the Lena reply."}')):
             state = {}
             first = m.check(state)
             second = m.check(state)
         self.assertEqual(len(first), 1)
-        self.assertIn("Priya", first[0].text)
+        self.assertIn("Lena", first[0].text)
         self.assertEqual(second, [])               # AM slot already used
 
     def test_silence_verdict_sends_nothing(self):

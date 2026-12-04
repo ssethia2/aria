@@ -9,6 +9,12 @@ Aria runs on your own machine with your own keys. The fastest path is `bash setu
 - A **Telegram bot** (free, via [@BotFather](https://t.me/BotFather))
 - Optional, per feature: a Gemini key, Google OAuth credentials *or* an email app password, a Home Assistant token, etc.
 
+## What it costs
+
+- **Anthropic.** Her background work (screening mail, the nudges, the briefing, the job scout) runs on the API. At one heavy user's volume it came to about **$11 a month**. Chat comes on top. With a Claude Pro or Max plan, set `ARIA_BRAIN=subscription` (see `.env.example`) and your chat runs on the plan instead of the API. Otherwise chat is billed too: expect roughly as much again or more for daily use, depending on how much you talk to her. Ask her "what have you spent this month?" to see it.
+- **Gemini.** The free tier covers memory search and the backup model.
+- **A machine that stays on.** Your own Mac or a Raspberry Pi costs nothing extra. A small cloud server (2 GB of memory is enough) is about $15 a month.
+
 ## The three required values
 
 Aria starts with just these; everything else degrades off cleanly until configured.
@@ -33,9 +39,22 @@ Long-polling means **no public endpoint, port, or tunnel** — it runs anywhere,
 
 **Easy (no Google Cloud project):** enable 2-step verification on your email, create an **app password**, and set `EMAIL_APP_PASSWORD` (+ `USER_EMAIL`) in `.env`. Works with Gmail, Fastmail, iCloud — any IMAP/SMTP host (`IMAP_HOST`/`SMTP_HOST` default to Gmail). Covers inbox triage, briefing send, and reply drafts.
 
-**Richer (Gmail API):** drop a Google OAuth **Desktop** `credentials.json` in the project root and run `python3 auth_google.py`. Adds newsletter aggregation, carrier package search, label-based triage, and the Netflix skill. Leave `EMAIL_APP_PASSWORD` blank to use this path.
+**Richer (Gmail API):** a Google sign-in (see [Google sign-in](#google-sign-in-gmail-calendar-sheets) below). Adds Calendar, Sheets and Docs, the picture of what's in motion from your mail, newsletter aggregation, carrier package search, and label-based triage. Leave `EMAIL_APP_PASSWORD` blank to use this path.
 
 > **Security:** Aria can only *send* to addresses on an allowlist (`allow.json`, or `USER_EMAIL` as a fallback), and the OAuth scopes are deliberately `gmail.modify` + `gmail.send` — it can label and archive but **cannot permanently delete** mail. See [ADR 0003](adr/0003-gmail-scope-restriction.md).
+
+## Google sign-in (Gmail, Calendar, Sheets)
+
+Aria signs in to Google as an app you own, in a Google Cloud project of your own. It's free, takes about 15 minutes once, and no one else's app ever holds your mail.
+
+1. **Make a project** at [console.cloud.google.com](https://console.cloud.google.com) (any name, e.g. "Aria").
+2. **Turn on the APIs** (APIs & Services → Library): **Gmail API** and **Google Calendar API**; for tables and docs also **Google Sheets API**, **Google Docs API** and **Google Drive API**.
+3. **Set up the sign-in screen** (Google Auth Platform, or "OAuth consent screen"): audience **External**, app name "Aria", your email as the support and developer contact. Add your own Gmail address as a **test user**.
+4. **Publish it.** Under Audience, press **Publish app** so it reads *In production*. This matters: while an app is in *Testing*, Google ends its sign-ins after **7 days**, and Aria would lose your mail every week. A published personal app needs no review from Google; at sign-in Google warns that the app isn't verified (it's yours, so continue: **Advanced → Go to Aria**).
+5. **Make the key**: Clients (or Credentials) → Create client → **Desktop app** → download the JSON, save it in the Aria folder as `credentials.json`.
+6. **Sign in**: `python3 auth_google.py` opens a browser; the sign-in is saved as `token.json`. For Sheets and Docs, also `python3 auth_google.py --files` (`token_files.json`).
+
+Running Aria on a server? Sign in on your own computer and copy the token files up (see [server.md](server.md)): a server has no browser.
 
 ## Calendar
 
@@ -64,11 +83,9 @@ See [`.env.example`](../.env.example) for the annotated list.
 
 ## Running it as a service
 
-**macOS (launchd):** `launchd/` has two agents — the bot (starts at login, auto-restarts on crash) and the briefing (`BRIEFING_TIME` in `BRIEFING_TZ`, default 08:00 host time; fires on wake if the machine was asleep):
+**macOS (launchd):** `launchd/` has two agents — the bot (starts at login, auto-restarts on crash) and the briefing (`BRIEFING_TIME` in `BRIEFING_TZ`, default 08:00 host time; fires on wake if the machine was asleep). One command installs both for this copy, wherever you cloned it:
 ```bash
-cp launchd/*.plist ~/Library/LaunchAgents/
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aria.telegram-bot.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aria.morning-briefing.plist
+bash launchd/install.sh              # add --webvoice for the voice web client too
 ```
 Logs land in `logs/`. Don't also run `telegram_bot.py` manually — two pollers on one token cause Telegram 409 conflicts.
 

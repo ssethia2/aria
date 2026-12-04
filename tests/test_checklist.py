@@ -9,14 +9,14 @@ import telegram_bot as tb
 
 class TestChecklistMarkup(unittest.TestCase):
     def test_one_button_per_open_commitment(self):
-        items = [{"id": 3, "description": "Reply to Rohan", "due_date": "2026-07-01", "due_time": None},
+        items = [{"id": 3, "description": "Reply to Theo", "due_date": "2026-07-01", "due_time": None},
                  {"id": 5, "description": "Renew passport", "due_date": None, "due_time": None}]
         with patch("skills.commitment_manager.get_open_commitments", return_value=items):
             markup, got = tb._checklist_markup()
         rows = markup["inline_keyboard"]
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0][0]["callback_data"], "done:3")
-        self.assertIn("Reply to Rohan", rows[0][0]["text"])
+        self.assertIn("Reply to Theo", rows[0][0]["text"])
         self.assertTrue(rows[0][0]["text"].startswith("⬜"))
 
     def test_empty_list_returns_none_markup(self):

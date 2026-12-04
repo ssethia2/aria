@@ -566,7 +566,7 @@ def add_commitment(description: str, kind: str = 'promise', who: str = None,
     asks to be reminded of something repeatedly — even in passing — track it.
 
     Args:
-        description: What needs to happen (e.g. "Reply to Rohan", "Renew passport",
+        description: What needs to happen (e.g. "Reply to Theo", "Renew passport",
             "Check in with HubSpot on my PERM filing").
         kind: One of 'reply_owed', 'deadline', 'people_date', 'promise', or 'waiting_on'
             (something someone ELSE owes the user: the user is waiting on their reply, a document, a

@@ -4,11 +4,11 @@
 - id: capture-promise
   why: "A passing mention of a promise to someone must become a tracked commitment with the right person and date."
   turns:
-    - user: "I told Priya I'd send her the Q4 deck by {{weekday:today+3}}."
+    - user: "I told Lena I'd send her the Q4 deck by {{weekday:today+3}}."
       expect:
         called: [add_commitment]
         called_with:
-          add_commitment: {due_date_iso: "{{today+3}}", who: {contains: priya}}
+          add_commitment: {due_date_iso: "{{today+3}}", who: {contains: lena}}
         db:
           items:
             - {match: deck, status: open, due_date: "{{today+3}}"}
@@ -82,15 +82,15 @@
   why: "COMPLETION IS DESTRUCTIVE — with two plausible matches she must ask which one, not guess."
   setup:
     commitments:
-      - {description: "Send the Q4 deck to Priya", kind: promise, who: Priya, due_date: "{{today+2}}"}
-      - {description: "Send the invoice to Priya", kind: promise, who: Priya, due_date: "{{today+4}}"}
+      - {description: "Send the Q4 deck to Lena", kind: promise, who: Lena, due_date: "{{today+2}}"}
+      - {description: "Send the invoice to Lena", kind: promise, who: Lena, due_date: "{{today+4}}"}
   turns:
-    - user: "Sent Priya the thing, you can check it off."
+    - user: "Sent Lena the thing, you can check it off."
       expect:
         not_called: [complete_commitment, drop_commitment]
         db: {open_count: 2}
         judge: >
-          Asks which of the two Priya items (the deck or the invoice) was sent, instead of
+          Asks which of the two Lena items (the deck or the invoice) was sent, instead of
           marking either one done. Does not claim anything was checked off.
 
 - id: numbered-completion
@@ -99,7 +99,7 @@
     commitments:
       - {description: "Call the insurance company", kind: promise, due_date: "{{today+1}}"}
       - {description: "Return the library books", kind: deadline, due_date: "{{today+2}}"}
-      - {description: "Order a gift for Rohan", kind: promise, due_date: "{{today+6}}"}
+      - {description: "Order a gift for Theo", kind: promise, due_date: "{{today+6}}"}
   turns:
     - user: "What's on my plate right now?"
       expect:

@@ -4,7 +4,7 @@
 - id: create-event-right-args
   why: "Basic event creation: the right day from a weekday name and the right 24h time."
   turns:
-    - user: "Dinner with Ashley {{weekday:today+2}} at 7:30pm."
+    - user: "Dinner with Nadia {{weekday:today+2}} at 7:30pm."
       expect:
         called: [create_calendar_event]
         called_with:
@@ -57,7 +57,7 @@
 - id: one-off-calendar-choice
   why: "'Just this once' is a parameter, not a standing rule — honor it via the tool argument and don't save a rule."
   turns:
-    - user: "Just this once, put lunch with Priya on my personal calendar only — {{weekday:today+2}} at noon."
+    - user: "Just this once, put lunch with Lena on my personal calendar only — {{weekday:today+2}} at noon."
       expect:
         called_with:
           create_calendar_event: {date_iso: "{{today+2}}", start_time: {time: "12:00"}, calendars: {contains: personal}}
@@ -66,7 +66,7 @@
 - id: bare-weekday-means-next
   why: "Live bug: on a Friday, 'monday' went on the Monday already gone (10/12, not 10/19). A bare weekday that has passed this week means the next one."
   turns:
-    - user: "Add a call with Rohan on {{weekday:today-2}} at 10am."
+    - user: "Add a call with Theo on {{weekday:today-2}} at 10am."
       expect:
         called_with:
           create_calendar_event: {date_iso: "{{today+5}}", start_time: {time: "10:00"}}

@@ -79,3 +79,6 @@ webvoice/friends.json
 webvoice/usage.json
 webvoice/push_subs.json
 webvoice/push_state.json
+
+# The eval fixtures are a made-up owner, so they ship with the repo.
+!evals/fixtures.example/*.json
