@@ -59,6 +59,16 @@ def _geocode(name: str):
     return (r.get('results') or [None])[0]
 
 
+# The countries that read the temperature in Fahrenheit; everywhere else, Celsius.
+FAHRENHEIT_COUNTRIES = {'US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM', 'LR', 'FM', 'MH', 'PW', 'BS', 'BZ', 'KY'}
+
+
+def unit_for(country_code: str) -> str:
+    """The unit people at home in this country read: set once at setup, from the home city,
+    so a trip abroad doesn't change it."""
+    return 'fahrenheit' if (country_code or '').upper() in FAHRENHEIT_COUNTRIES else 'celsius'
+
+
 def _resolve_location():
     """(lat, lon, place), the first that keeps his clock: the city he said he is in
     (profile 'location'), then where his connection appears to be, then the city his time
@@ -87,10 +97,12 @@ def fetch_weather_lines(days: int = 1):
     """Forecast lines for tools/briefing. Returns None on any failure (best-effort)."""
     try:
         lat, lon, place = _resolve_location()
+        unit = (load_profile() or {}).get('temperature_unit') or 'fahrenheit'
+        sign = '°C' if unit == 'celsius' else '°F'
         r = requests.get('https://api.open-meteo.com/v1/forecast', params={
             'latitude': lat, 'longitude': lon,
             'daily': 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
-            'temperature_unit': 'fahrenheit', 'timezone': 'auto',
+            'temperature_unit': unit, 'timezone': 'auto',
             'forecast_days': max(1, min(days, 7))}, timeout=10).json()
         d = r['daily']
         lines = []
@@ -99,7 +111,7 @@ def fetch_weather_lines(days: int = 1):
             rain = d['precipitation_probability_max'][i]
             desc = _describe(d['weather_code'][i])
             day_label = "Today" if i == 0 else date
-            line = f"{day_label}: {desc}, high {hi:.0f}°F / low {lo:.0f}°F"
+            line = f"{day_label}: {desc}, high {hi:.0f}{sign} / low {lo:.0f}{sign}"
             if rain and rain >= 20:
                 line += f", {rain}% chance of rain"
             lines.append(line)

@@ -31,6 +31,22 @@ class TestWeather(unittest.TestCase):
         self.assertIn('40% chance of rain', lines[0])
         self.assertIn('Boston', lines[0])
 
+    def test_the_unit_set_at_setup_is_the_one_used(self):
+        geo = MagicMock()
+        geo.json.return_value = {'results': [
+            {'latitude': 38.7, 'longitude': -9.1, 'name': 'Lisbon'}]}
+        forecast = MagicMock()
+        forecast.json.return_value = self._forecast_response()
+        with patch.object(wm, 'load_profile',
+                          return_value={'location': 'Lisbon', 'temperature_unit': 'celsius'}), \
+             patch.object(wm, '_keeps_local_time', return_value=True), \
+             patch.object(wm.requests, 'get', side_effect=[geo, forecast]) as get:
+            lines = wm.fetch_weather_lines(days=1)
+        self.assertIn('high 75°C', lines[0])
+        self.assertEqual(get.call_args.kwargs['params']['temperature_unit'], 'celsius')
+        self.assertEqual((wm.unit_for('US'), wm.unit_for('pt'), wm.unit_for(None)),
+                         ('fahrenheit', 'celsius', 'celsius'))
+
     def test_failure_returns_none_not_raise(self):
         with patch.object(wm, 'load_profile', return_value={}), \
              patch.object(wm.requests, 'get', side_effect=Exception('net down')):

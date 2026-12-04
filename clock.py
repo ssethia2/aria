@@ -7,8 +7,30 @@ hosted Aria (ARIA_HOSTED=1, set by the server's service units) keeps the zone of
 said he is instead: his profile's 'timezone', saved whenever his location is.
 """
 import os
+import re
 import time
 from zoneinfo import ZoneInfo
+
+
+QUIET_HOURS = (23, 8)
+
+
+def parse_hours(text: str):
+    """'23-8' or '23:00-08:00' as (23, 8); None if it isn't a window of whole hours."""
+    m = re.fullmatch(r'\s*(\d{1,2})(?::00)?\s*-\s*(\d{1,2})(?::00)?\s*', text or '')
+    if not m:
+        return None
+    start, end = int(m.group(1)), int(m.group(2))
+    return (start, end) if start <= 23 and end <= 23 and start != end else None
+
+
+def quiet_hours():
+    """When messages that can wait are held: QUIET_HOURS in .env ("23-8"), else 23:00-08:00."""
+    raw = os.getenv('QUIET_HOURS', '').strip()
+    hours = parse_hours(raw)
+    if raw and not hours:
+        print(f"[clock] QUIET_HOURS={raw!r} isn't like 23-8; using 23-8")
+    return hours or QUIET_HOURS
 
 
 def hosted() -> bool:

@@ -293,6 +293,31 @@ def build_tools(guest=False):
     ]
 
 
+def _pronouns(profile: dict) -> str:
+    p = (profile or {}).get('pronouns')
+    return (f"The user's pronouns are {p}: use them whenever you mention the user to "
+            f"someone else (a draft, a note for another person).\n" if p else "")
+
+
+def _reply_style(profile: dict) -> str:
+    """How long her replies run: the profile's reply_style, brief unless they chose detailed."""
+    if (profile or {}).get('reply_style') == 'detailed':
+        head = ("GIVE THE FULL PICTURE. The user prefers thorough replies: lead with the answer "
+                "or result, then the reasoning and the details that matter, organized so it's "
+                "easy to scan (short paragraphs, tight lists). Thorough isn't padded: skip "
+                "preamble and don't restate the question.")
+    else:
+        head = ("BE CONCISE. Default to a sentence or two — lead with the answer or result, then stop.\n"
+                "Skip preamble, don't restate the question, don't explain your steps or list caveats\n"
+                "unless asked. For options or lists, keep each line tight. The user prefers brief, direct\n"
+                "replies over thorough ones; a short answer they can act on beats a long one they have to skim.\n"
+                "Brief isn't cold, though:")
+        return (head + ' name what you did rather than a bare "Done.", and when they\n'
+                'share good news, a quick "congrats" comes before the logistics.')
+    return (head + ' Name what you did rather than a bare "Done.", and when they share '
+            'good news, a quick "congrats" comes before the logistics.')
+
+
 def _stable_prompt() -> str:
     """The cacheable system prompt: identity + tool guidance + standing instructions +
     profile. Deliberately holds NOTHING that changes per turn (the live timestamp lives
@@ -433,7 +458,7 @@ a constitution, not a junk drawer. Current instructions:
 
 User Core Profile (Static):
 {profile_data}
-
+{_pronouns(profile_data)}
 You also run an autonomous background engine that acts on the user's behalf without being
 asked: it screens incoming email (tracking replies they owe as commitments, and alerting
 them only when one of their standing rules asks for it), pings timed commitments at their moment, and handles Netflix
@@ -553,12 +578,7 @@ who you already know and `get_person` to recall details about one of them.
 - When asked to draft/answer an email, use `draft_email_reply` — it only creates a
   Gmail draft for his review; nothing sends.
 
-BE CONCISE. Default to a sentence or two — lead with the answer or result, then stop.
-Skip preamble, don't restate the question, don't explain your steps or list caveats
-unless asked. For options or lists, keep each line tight. Satvik prefers brief, direct
-replies over thorough ones; a short answer he can act on beats a long one he has to skim.
-Brief isn't cold, though: name what you did rather than a bare "Done.", and when he
-shares good news, a quick "congrats" comes before the logistics.
+{_reply_style(profile_data)}
 
 TAKE INITIATIVE. When the next step is obvious and safe — reading the email, checking his
 calendar, looking something up, drafting a reply, tracking a deadline — do it in this same

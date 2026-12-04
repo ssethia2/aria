@@ -1,6 +1,6 @@
 # Setup & configuration
 
-Aria runs on your own machine with your own keys. The fastest path is `bash setup.sh` (creates the venv, installs deps, runs a guided `.env` wizard, and prints a health check). This page is the full reference.
+Aria runs on your own machine with your own keys. The fastest path is `bash setup.sh` (creates the venv, installs deps, runs a guided setup, and prints a health check). The setup asks for your keys, then a few things about you: what she should call you, your pronouns, your home city (for your time zone and the weather), when the morning briefing comes, your quiet hours, and whether you like brief or detailed replies. Re-run `python3 setup_wizard.py` anytime to change them. This page is the full reference.
 
 ## Requirements
 
@@ -57,6 +57,7 @@ With the Gmail-API path set up (`auth_google.py` requests the calendar scopes to
 | Voice barge-in on speakers (optional) | `brew install speexdsp` for echo cancellation in `voice_live.py --aec`; otherwise headphones (`--duplex`) or the default mic-gate |
 | Disable the proactivity engine | `ARIA_ENGINE_DISABLED=1` |
 | Briefing time | `BRIEFING_TIME=08:00`, `BRIEFING_TZ=America/New_York` (blank = host time; the agenda always reads in host time) |
+| Quiet hours | `QUIET_HOURS=23-8`: messages that can wait are held between these hours and arrive together in the morning |
 | Netflix Household automation | second Gmail account: `python3 auth_netflix.py` → `token_netflix.json` |
 
 See [`.env.example`](../.env.example) for the annotated list.
