@@ -37,7 +37,7 @@ class TestCommitmentPatterns(unittest.TestCase):
         today = date(2026, 6, 16)
         self._add("Reply to Kim re trip", "reply_owed", "Kim", "2026-06-10", "open")
         self._add("Reply to Kim re photos", "reply_owed", "Kim", "2026-06-12", "open")
-        self._add("Ashley birthday", "people_date", "Ashley", "2026-08-04", "open")  # future
+        self._add("Nadia birthday", "people_date", "Nadia", "2026-08-04", "open")  # future
         self._add("File taxes", "deadline", None, "2026-06-05", "done", "2026-06-09 10:00:00")  # late
         for i in range(4):  # enough done-with-due for the late-rate finding
             self._add(f"done{i}", "deadline", None, "2026-06-08", "done", "2026-06-08 10:00:00")

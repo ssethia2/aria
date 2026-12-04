@@ -62,7 +62,7 @@ class TestDelete(TempConfig):
             _ev('p2', 'Dinner', '2026-06-20T19:00:00-04:00')]}
         service = _service_with(events)
         with patch.object(gc, 'get_calendar_service', return_value=service):
-            msg = gc.delete_calendar_event.invoke({'query': 'with Priya'})
+            msg = gc.delete_calendar_event.invoke({'query': 'with Lena'})
         self.assertIn('which one', msg.lower())
         service.events.return_value.delete.assert_not_called()
 

@@ -59,9 +59,9 @@ class TestCompactionFilter(unittest.TestCase):
 
     def test_durable_facts_are_stored_dated_and_scratchpad_wiped(self):
         store = self._run(
-            "Satvik likes coffee.\n[Aria proactive action, 2026-06-10] Netflix handled.\n",
-            "Satvik likes coffee.")
-        self.assertEqual(self._stored(store), ["Satvik likes coffee."])
+            "Alex likes coffee.\n[Aria proactive action, 2026-06-10] Netflix handled.\n",
+            "Alex likes coffee.")
+        self.assertEqual(self._stored(store), ["Alex likes coffee."])
         noted = store.call_args.kwargs["added"]
         self.assertRegex(noted, r"^\d{4}-\d{2}-\d{2}$")   # dated by the scratchpad's last write
         with open(self.scratch) as f:
@@ -69,9 +69,9 @@ class TestCompactionFilter(unittest.TestCase):
 
     def test_trailing_dates_and_numbers_survive(self):
         # The old cleanup stripped digits from BOTH ends ("…as of October 13, 2026." lost its year).
-        store = self._run("notes\n", "1. Ashley's birthday is March 14\n- Rent went up to $2400\n"
+        store = self._run("notes\n", "1. Nadia's birthday is March 14\n- Rent went up to $2400\n"
                                       "* Backups stopped as of October 13, 2026.")
-        self.assertEqual(self._stored(store), ["Ashley's birthday is March 14",
+        self.assertEqual(self._stored(store), ["Nadia's birthday is March 14",
                                                "Rent went up to $2400",
                                                "Backups stopped as of October 13, 2026."])
 
@@ -86,9 +86,9 @@ class TestCompactionFilter(unittest.TestCase):
 
     def test_store_failure_keeps_the_scratchpad(self):
         with open(self.scratch, "w") as f:
-            f.write("Satvik likes coffee.\n")
+            f.write("Alex likes coffee.\n")
         llm = MagicMock()
-        llm.invoke.return_value = MagicMock(content="Satvik likes coffee.")
+        llm.invoke.return_value = MagicMock(content="Alex likes coffee.")
         with patch.object(nightly_compaction, 'SCRATCHPAD_PATH', self.scratch), \
              patch.object(nightly_compaction, 'get_llm', return_value=llm), \
              patch.object(nightly_compaction, 'store_facts',

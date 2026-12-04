@@ -15,7 +15,7 @@ def _sp(track="Weightless", artist="Marconi Union", devices=("dev1",)):
          'album': {'name': 'Album'}}]}}
     sp.devices.return_value = {'devices': [{'id': d, 'is_active': i == 0}
                                            for i, d in enumerate(devices)]}
-    sp.me.return_value = {'id': 'satvik'}
+    sp.me.return_value = {'id': 'alex'}
     sp.user_playlist_create.return_value = {'id': 'pl1'}
     sp.current_playback.return_value = {'is_playing': True, 'item': {
         'name': track, 'artists': [{'name': artist}], 'album': {'name': 'Album'}}}

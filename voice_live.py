@@ -41,8 +41,14 @@ OUT_RATE = 24000     # and returns 24 kHz PCM out
 CHUNK = 1024
 THREAD_ID = "local-voice-live"
 
+def _system():
+    from memory import load_profile
+    name = (load_profile() or {}).get('name') or "the person you assist"
+    return SYSTEM.format(name=name)
+
+
 SYSTEM = (
-    "You are Aria, talking with Satvik out loud. This is a spoken conversation: keep "
+    "You are Aria, talking with {name} out loud. This is a spoken conversation: keep "
     "replies short, warm, and natural — never an essay, never markdown, never read URLs "
     "aloud. Handle casual chat and quick questions yourself. For anything that needs the user's "
     "memory, email, calendar, reminders, notes, music, the web, or any multi-step task, "
@@ -108,7 +114,7 @@ async def main():
 
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
-        system_instruction=types.Content(parts=[types.Part(text=SYSTEM)]),
+        system_instruction=types.Content(parts=[types.Part(text=_system())]),
         tools=[types.Tool(function_declarations=[ESCALATE])],
         input_audio_transcription={},
         output_audio_transcription={},

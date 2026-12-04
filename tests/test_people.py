@@ -27,24 +27,24 @@ class TempPeopleMixin:
 
 class TestPeople(TempPeopleMixin, unittest.TestCase):
     def test_create_then_update_same_person(self):
-        people.remember_person.invoke({'name': 'Priya', 'relation': 'girlfriend',
+        people.remember_person.invoke({'name': 'Lena', 'relation': 'girlfriend',
                                        'alias': 'my girlfriend'})
-        people.remember_person.invoke({'name': 'priya', 'note': 'loves tulips'})
+        people.remember_person.invoke({'name': 'lena', 'note': 'loves tulips'})
         roster = people.roster_for_prompt()
-        self.assertEqual(roster, "Priya (girlfriend)")        # one record, not two
-        dossier = people.get_person.invoke({'name': 'Priya'})
+        self.assertEqual(roster, "Lena (girlfriend)")        # one record, not two
+        dossier = people.get_person.invoke({'name': 'Lena'})
         self.assertIn('tulips', dossier)
         self.assertIn('my girlfriend', dossier)
 
     def test_alias_resolves_to_person(self):
-        people.remember_person.invoke({'name': 'Priya', 'alias': 'my girlfriend'})
+        people.remember_person.invoke({'name': 'Lena', 'alias': 'my girlfriend'})
         dossier = people.get_person.invoke({'name': 'My Girlfriend'})
-        self.assertIn('Priya', dossier)
+        self.assertIn('Lena', dossier)
 
     def test_birthday_creates_yearly_commitment_once(self):
         with patch('skills.commitment_manager.get_open_commitments', return_value=[]), \
              patch('skills.commitment_manager.add', return_value=9) as add:
-            people.remember_person.invoke({'name': 'Priya', 'birthday_iso': '1999-06-28'})
+            people.remember_person.invoke({'name': 'Lena', 'birthday_iso': '1999-06-28'})
         add.assert_called_once()
         kwargs = add.call_args.kwargs
         self.assertEqual(kwargs['kind'], 'people_date')
@@ -52,10 +52,10 @@ class TestPeople(TempPeopleMixin, unittest.TestCase):
         self.assertTrue(kwargs['due_date'].endswith('-06-28'))
 
     def test_birthday_commitment_not_duplicated(self):
-        existing = [{'kind': 'people_date', 'who': 'Priya'}]
+        existing = [{'kind': 'people_date', 'who': 'Lena'}]
         with patch('skills.commitment_manager.get_open_commitments', return_value=existing), \
              patch('skills.commitment_manager.add') as add:
-            people.remember_person.invoke({'name': 'Priya', 'birthday_iso': '1999-06-28'})
+            people.remember_person.invoke({'name': 'Lena', 'birthday_iso': '1999-06-28'})
         add.assert_not_called()
 
     def test_next_birthday_rolls_to_next_year_when_passed(self):

@@ -1,0 +1,6 @@
+[
+  {"name": "Nadia", "relation": "girlfriend", "aliases": ["girlfriend", "gf"], "birthday": null, "notes": [], "updated": "2026-06-14"},
+  {"name": "Lena", "relation": "coworker", "aliases": [], "birthday": null, "notes": ["works with Alex on the Q4 planning deck"], "updated": "2026-06-20"},
+  {"name": "Theo", "relation": "friend", "aliases": [], "birthday": null, "notes": [], "updated": "2026-06-20"},
+  {"name": "Mom", "relation": "mother", "aliases": ["mom", "mum"], "birthday": null, "notes": [], "updated": "2026-06-14"}
+]

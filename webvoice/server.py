@@ -80,7 +80,9 @@ def _live_config(name=None):
 
 # OWNER front-of-house prompt: full capabilities (the real Aria reached via escalate).
 def _owner_system():
-    return ("You are Aria, talking with Satvik out loud — keep replies short, warm, and "
+    from memory import load_profile
+    name = (load_profile() or {}).get('name') or "the person you assist"
+    return (f"You are Aria, talking with {name} out loud — keep replies short, warm, and "
             "natural, never an essay or markdown. You have FULL access to their life via "
             "escalate_to_aria: email, calendar, reminders/commitments, notes, memory, the web, "
             "weather, music, and smart home. For anything beyond casual chat, call "
@@ -96,7 +98,16 @@ def _owner_live_config():
         output_audio_transcription={})
 
 app = FastAPI()
-_genai = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+_genai_client = None
+
+
+def _genai():
+    """The Gemini client, made on first use: importing this module (tests, a server without
+    voice) must not need a Gemini key."""
+    global _genai_client
+    if _genai_client is None:
+        _genai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    return _genai_client
 _guest_agent = None      # one shared guest agent; per-request tenant context picks the user
 _owner_agent = None      # full-toolset agent for OWNER MODE (only when ARIA_OWNER_TOKEN is set)
 
@@ -200,7 +211,7 @@ def live_token(t: str = ""):
     """Mint a single-use ephemeral Live token — invite-gated so only friends can connect.
     Owner token (if set) gets the full-capability voice config and skips the caps."""
     if _is_owner(t):
-        tok = _genai.auth_tokens.create(config=types.CreateAuthTokenConfig(
+        tok = _genai().auth_tokens.create(config=types.CreateAuthTokenConfig(
             uses=1,
             live_connect_constraints=types.LiveConnectConstraints(
                 model=MODEL, config=_owner_live_config()),
@@ -209,7 +220,7 @@ def live_token(t: str = ""):
     uid, name = _resolve(t)
     if not usage.check_and_increment(uid, "tokens"):
         raise HTTPException(status_code=429, detail="Daily voice limit reached — try again tomorrow.")
-    tok = _genai.auth_tokens.create(config=types.CreateAuthTokenConfig(
+    tok = _genai().auth_tokens.create(config=types.CreateAuthTokenConfig(
         uses=1,
         live_connect_constraints=types.LiveConnectConstraints(model=MODEL, config=_live_config(name)),
         http_options=types.HttpOptions(api_version="v1alpha")))

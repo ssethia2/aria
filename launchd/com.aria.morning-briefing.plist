@@ -16,13 +16,13 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/satviksethia/Documents/personal-assistant/venv/bin/python3</string>
+        <string>__ARIA_DIR__/venv/bin/python3</string>
         <string>-u</string>
         <string>morning_run.py</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/satviksethia/Documents/personal-assistant</string>
+    <string>__ARIA_DIR__</string>
 
     <key>StartCalendarInterval</key>
     <array>
@@ -33,8 +33,8 @@
     </array>
 
     <key>StandardOutPath</key>
-    <string>/Users/satviksethia/Documents/personal-assistant/logs/morning_briefing.log</string>
+    <string>__ARIA_DIR__/logs/morning_briefing.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/satviksethia/Documents/personal-assistant/logs/morning_briefing.err.log</string>
+    <string>__ARIA_DIR__/logs/morning_briefing.err.log</string>
 </dict>
 </plist>

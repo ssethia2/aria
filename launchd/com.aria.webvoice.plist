@@ -11,7 +11,7 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/satviksethia/Documents/personal-assistant/venv/bin/uvicorn</string>
+        <string>__ARIA_DIR__/venv/bin/uvicorn</string>
         <string>webvoice.server:app</string>
         <string>--host</string>
         <string>127.0.0.1</string>
@@ -20,7 +20,7 @@
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/satviksethia/Documents/personal-assistant</string>
+    <string>__ARIA_DIR__</string>
 
     <key>RunAtLoad</key>
     <true/>
@@ -32,8 +32,8 @@
     <integer>10</integer>
 
     <key>StandardOutPath</key>
-    <string>/Users/satviksethia/Documents/personal-assistant/logs/webvoice.log</string>
+    <string>__ARIA_DIR__/logs/webvoice.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/satviksethia/Documents/personal-assistant/logs/webvoice.err.log</string>
+    <string>__ARIA_DIR__/logs/webvoice.err.log</string>
 </dict>
 </plist>

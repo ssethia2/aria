@@ -3,7 +3,7 @@
 **Status:** Accepted (2026-06)
 
 ## Context
-Satvik wants Aria managing his calendar, with a standing rule: every personal event is
+The owner wants Aria managing their calendar, with a standing rule: every personal event is
 created on BOTH his personal calendar (default notifications) and the calendar shared
 with his girlfriend, color-coded yellow there. His work calendar is explicitly out of
 bounds. Adding scopes to the primary Google token touches ADR 0003's minimal-scope

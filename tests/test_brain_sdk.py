@@ -251,7 +251,7 @@ class TestBridging(unittest.TestCase):
         b = SubscriptionBrain(tools=[fake_weather])
         with tempfile.TemporaryDirectory() as d, \
              patch.object(brain_sdk, "STATE_PATH", Path(d) / "s.json"), \
-             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-secret"}), \
+             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-secret", "TELEGRAM_BOT_TOKEN": "123:abc"}), \
              patch.object(brain_sdk.anyio, "run", fake_anyio_run):
             with self.assertRaises(brain_sdk.BrainUnavailable):
                 b._run_turn("t", "hi")           # no reply collected -> unavailable

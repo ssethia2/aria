@@ -135,7 +135,7 @@ def add_to_calendar(title: str, date_iso: str, start_time: str = None,
     calendar when they tap it; share the link back to them.
 
     Args:
-        title: Event title (e.g. "Dinner with Priya").
+        title: Event title (e.g. "Dinner with Lena").
         date_iso: Event date YYYY-MM-DD (compute from words like "Saturday").
         start_time: HH:MM 24h. Omit for an all-day event.
         end_time: HH:MM 24h. Defaults to one hour after start.
@@ -206,7 +206,7 @@ def create_calendar_event(title: str, date_iso: str, start_time: str = None,
     with a date — commitments/promises belong in add_commitment instead.
 
     Args:
-        title: Event title (e.g. "Dinner with Priya").
+        title: Event title (e.g. "Dinner with Lena").
         date_iso: Event date YYYY-MM-DD (compute from words like "Saturday").
         start_time: HH:MM 24h. Omit for an all-day event.
         end_time: HH:MM 24h. Defaults to one hour after start.
@@ -364,7 +364,7 @@ def update_calendar_event(query: str, date_iso: str = None, at_time: str = None,
     them with their times.
 
     Args:
-        query: Text to find the event by (e.g. "dentist", "dinner with Priya").
+        query: Text to find the event by (e.g. "dentist", "dinner with Lena").
         date_iso: YYYY-MM-DD the event is on now, to pick one (optional).
         at_time: HH:MM 24h the event starts at now, their local time, to pick one when two
             share a day (optional).
@@ -469,9 +469,9 @@ def get_calendar_events(days: int = 1, calendar: str = 'both') -> str:
     Args:
         days: How far ahead to look.
         calendar: 'both' (default — merged, dual-written copies collapsed, events only on
-            the shared calendar tagged '[shared only]' — those are Ashley's/joint events),
+            the shared calendar tagged '[shared only]' — those are the other person's or joint events),
             'personal' (their calendar only), or 'shared' (the shared calendar only — use
-            when asked what's ON the shared calendar or about Ashley's events).
+            when asked what's ON the shared calendar or about the other person's events).
     """
     if calendar not in ('both', 'personal', 'shared'):
         return "Error: calendar must be 'both', 'personal', or 'shared'."
@@ -494,7 +494,7 @@ def fetch_events(days: int = 1, calendar: str = 'both', hours: int = None,
 
     calendar='both' (default): personal + shared merged, dual-written copies collapsed to
     one line, and events that exist ONLY on the shared calendar tagged '[shared only]' —
-    per the user's rule those are Ashley's/joint events, and the tag preserves what the
+    per the user's rule those are the other person's or joint events, and the tag preserves what the
     dedup used to erase. 'personal' / 'shared' scope to a single calendar (no dedup —
     what's on that calendar is exactly what you get). dated=True adds the date to each
     label ("Thu Nov 12, 2:00 PM"): a weekday alone is ambiguous past a week. back_days
