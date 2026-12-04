@@ -253,7 +253,7 @@ class TestNewestWordReachesTheDigest(StoreMixin, unittest.TestCase):
         self.assertEqual(state["pending_digest"][0]["alerted"], True)
 
     def test_the_digest_knows_the_time_and_skips_if_all_was_already_sent(self):
-        mon = EmailDigestMonitor(now_fn=lambda: NOW.replace(hour=19))
+        mon = EmailDigestMonitor(now_fn=lambda: NOW.replace(hour=19), evening_digest=True)
         state = {"pending_digest": [{"sender": "Sam", "subject": "s", "reason": "r", "alerted": True}]}
         self.assertEqual(mon._maybe_flush_digest(dict(state)), [])
         state["pending_digest"].append({"sender": "Kim", "subject": "Dinner", "reason": "asks about Sat",

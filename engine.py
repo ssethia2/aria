@@ -3,8 +3,9 @@
 A background loop of pluggable Monitors, each polled on its own interval:
   - CommitmentMonitor:  pings timed commitments at their moment (date-only ones
                         surface in the briefing/digest instead — no random pings)
-  - EmailDigestMonitor: LLM-screens new mail; flagged items accumulate into ONE
-                        evening digest, and replies-owed become tracked commitments
+  - EmailDigestMonitor: LLM-screens new mail; replies-owed become tracked commitments,
+                        and flagged items go into ONE evening digest if he wants one
+                        (EVENING_DIGEST=1; off by default)
   - MomentMonitor:      looks AHEAD — around each meeting, flight and reservation on his
                         calendar (moments.py) it does the legwork (the thread with the
                         people involved, what he owes them, the time in his timezone)
@@ -320,7 +321,7 @@ class CommitmentMonitor(Monitor):
     """Pings timed commitments at their moment (within ~2 min).
 
     Date-only commitments deliberately do NOT ping — a random 8 AM buzz for "sometime
-    today" erodes trust. They surface in the morning briefing and evening digest.
+    today" erodes trust. They surface in the morning briefing.
     """
 
     def __init__(self, interval_seconds=120, now_fn=None):
@@ -369,12 +370,14 @@ def _mail_text(payload) -> str:
 
 
 class EmailDigestMonitor(Monitor):
-    """Screens new inbox mail: flagged items accumulate and go out as ONE evening digest
-    (~18:00) — no instant pings unless one of his standing rules asks for it. Emails that
-    need a reply also become reply_owed commitments, so the chase loop owns them.
+    """Screens new inbox mail: no instant pings unless one of his standing rules asks for
+    it. Emails that need a reply become reply_owed commitments, so the chase loop owns
+    them. The other flagged items go out as ONE evening digest (~18:00) only when
+    EVENING_DIGEST=1; otherwise the day's notes are let go at that hour.
 
     (Design per the 2026-06 needs interview: <5 decision-emails/day — instant pings
-    were noise; a digest plus tracked replies-owed is the right weight.)
+    were noise; a digest plus tracked replies-owed was the right weight. 2026-12: he found
+    the evening digest one message too many, so it became opt-in.)
     """
 
     SCREEN_PROMPT = """You are screening a user's incoming email for a twice-daily digest.
@@ -442,9 +445,11 @@ Return [] if nothing qualifies — that should be the common case."""
 
     DIGEST_HOUR = 18  # evening flush; the 08:00 briefing covers the morning side
 
-    def __init__(self, interval_seconds=900, now_fn=None):
+    def __init__(self, interval_seconds=900, now_fn=None, evening_digest=None):
         super().__init__(name="email-digest", interval_seconds=interval_seconds)
         self.now_fn = now_fn or datetime.now
+        self.evening_digest = (os.getenv("EVENING_DIGEST", "").strip() == "1"
+                               if evening_digest is None else evening_digest)
 
     PROOF_PROMPT = """You check whether new emails PROVE the user already finished one of their
 open commitments.
@@ -901,6 +906,8 @@ Return [] if none."""
         if not items:
             return []
         state["pending_digest"] = []
+        if not self.evening_digest:
+            return []                        # he chose no digest: the notes go unsent
         if all(it.get("alerted") for it in items):
             return []                        # everything in it went out as it arrived
         items = self._as_of_now(items)

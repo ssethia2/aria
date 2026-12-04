@@ -848,7 +848,7 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         self.assertEqual(len(cm.get_open_commitments()), 2)
 
     def test_proof_check_failure_never_blocks_the_digest(self):
-        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30))
+        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30), evening_digest=True)
         state = {"pending_digest": [{"sender": "Rohan <r@x.com>", "subject": "Trip plans?",
                                      "reason": "awaiting reply"}]}
         with patch.object(mon, '_screen_new_mail', return_value=[]), \
@@ -858,7 +858,7 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         self.assertIn("Evening inbox digest", out[0].text)
 
     def test_evening_flush_sends_one_digest_then_stays_quiet(self):
-        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30))
+        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30), evening_digest=True)
         state = {"pending_digest": [
             {"sender": "Rohan <rohan@x.com>", "subject": "Trip plans?",
              "reason": "awaiting reply", "tracked": "#7"}],
@@ -872,6 +872,20 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         self.assertIn("tracking", first[0].text)
         self.assertEqual(second, [])                       # once per day
         self.assertEqual(state["pending_digest"], [])
+
+    def test_no_digest_unless_he_wants_one(self):
+        with patch.dict(os.environ, {"EVENING_DIGEST": ""}):
+            mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30))
+        state = {"pending_digest": [
+            {"sender": "Kim <kim@x.com>", "subject": "Dinner?", "reason": "asks about Sat"}],
+            "seen_ids": [], "last_check_ts": 0}
+        with patch('skills.email_manager.get_gmail_service', return_value=self._service([])), \
+             patch.object(engine, "ask") as ask:
+            self.assertEqual(mon.check(state), [])
+        ask.assert_not_called()
+        self.assertEqual(state["pending_digest"], [])       # the day's notes are let go
+        with patch.dict(os.environ, {"EVENING_DIGEST": "1"}):
+            self.assertTrue(EmailDigestMonitor().evening_digest)
 
     def test_empty_pending_means_no_digest(self):
         mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 18, 30))
