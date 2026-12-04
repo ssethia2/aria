@@ -115,6 +115,7 @@ def _redirect():
                    "CONVERSATION_PATH": "daily_conversation.jsonl"},
         "skills.commitment_manager": {"DB_PATH": "aria_calendar.db"},
         "skills.google_files": {"TOKEN_PATH": "token_files.json"},
+        "setup_wizard": {"PROFILE_PATH": "profile.json", "ENV_PATH": ".env"},
     }
     for module_name, paths in targets.items():
         try:

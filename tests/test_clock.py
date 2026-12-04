@@ -91,6 +91,12 @@ class TestHosted(_ClockCase):
         self.assertEqual(self._read()['timezone'], 'Asia/Tokyo')
         self.assertEqual(self._offset_hours(), 9)
 
+    def test_quiet_hours_come_from_the_setting(self):
+        for raw, want in (("22-7", (22, 7)), ("23:00-08:00", (23, 8)), ("", (23, 8)),
+                          ("all night", (23, 8)), ("8-8", (23, 8))):
+            with patch.dict(os.environ, {"QUIET_HOURS": raw}), patch('builtins.print'):
+                self.assertEqual(clock.quiet_hours(), want, raw)
+
     def test_weather_never_asks_where_the_server_is(self):
         """The server's IP is its data centre: skip it, and go by his kept clock."""
         self._saved()

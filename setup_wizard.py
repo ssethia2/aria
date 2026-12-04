@@ -1,14 +1,21 @@
-"""First-run wizard — guided .env setup so a newcomer never hand-edits config.
+"""First-run wizard — guided setup so a newcomer never hand-edits config.
 
-Interactive: prompts for the few values needed to start (the 3 required + 2
-recommended), preserves existing values and .env.example's comments, writes .env,
-then runs the doctor to show what's left. Run: `python3 setup_wizard.py`.
+Interactive: prompts for the keys needed to start, then a few questions about the person
+she works for (name, pronouns, home city, briefing time, quiet hours, reply style).
+Preserves existing values and .env.example's comments, writes .env and profile.json, then
+runs the doctor to show what's left. Run: `python3 setup_wizard.py`.
 """
+import json
 import os
+import re
+
+from clock import parse_hours
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE, '.env')
 EXAMPLE_PATH = os.path.join(BASE, '.env.example')
+PROFILE_PATH = os.path.join(BASE, 'profile.json')
+REPLY_STYLES = ('brief', 'detailed')
 
 # (key, human description, required)
 PROMPTS = [
@@ -46,6 +53,73 @@ def render_env(template_lines, values) -> str:
     return "\n".join(out) + "\n"
 
 
+def _clock_time(text: str):
+    m = re.fullmatch(r'\s*(\d{1,2}):(\d{2})\s*', text or '')
+    if m and int(m.group(1)) <= 23 and int(m.group(2)) <= 59:
+        return f"{int(m.group(1)):02d}:{m.group(2)}"
+    return None
+
+
+def about_you(ask, profile: dict, env: dict, place_of=None):
+    """The questions about the person she works for. `ask(question, current)` returns the
+    answer, or `current` when they just press Enter. Returns (profile, env), updated.
+    place_of(city) looks the city up: {'timezone', 'country_code'} or None (a network
+    call, so passed in). Its country sets °F or °C without asking."""
+    profile, env = dict(profile), dict(env)
+    name = ask("What should Aria call you?",
+               '' if profile.get('name') == 'Your Name' else profile.get('name', ''))
+    if name:
+        profile['name'] = name
+    pronouns = ask("Your pronouns, for when she mentions you to someone else "
+                   "(e.g. she/her, he/him, they/them)", profile.get('pronouns', ''))
+    if pronouns:
+        profile['pronouns'] = pronouns
+    city = ask("Your home city (sets your time zone and the weather)", profile.get('location', ''))
+    if city and city != profile.get('location'):
+        place = (place_of(city) if place_of else None) or {}
+        profile['location'] = city
+        if place.get('timezone'):
+            from skills.weather_manager import unit_for
+            profile['timezone'] = place['timezone']
+            profile['temperature_unit'] = unit_for(place.get('country_code'))
+            print(f"  → time zone {place['timezone']}, temperatures in {profile['temperature_unit']}")
+        else:
+            print("  (couldn't look up its time zone; she'll use this computer's clock)")
+    while True:
+        at = _clock_time(ask("Morning briefing time (HH:MM)", env.get('BRIEFING_TIME') or '08:00'))
+        if at:
+            env['BRIEFING_TIME'] = at
+            break
+        print("  Use HH:MM, e.g. 07:30.")
+    while True:
+        quiet = parse_hours(ask("Quiet hours, when she holds messages that can wait (e.g. 23-8)",
+                                env.get('QUIET_HOURS') or '23-8'))
+        if quiet:
+            env['QUIET_HOURS'] = f"{quiet[0]}-{quiet[1]}"
+            break
+        print("  Use two hours, e.g. 23-8 or 22-7.")
+    while True:
+        style = ask("Replies: brief or detailed?", profile.get('reply_style') or 'brief').lower()
+        if style in REPLY_STYLES:
+            profile['reply_style'] = style
+            break
+        print("  Type brief or detailed.")
+    return profile, env
+
+
+def _ask(question: str, current: str) -> str:
+    hint = f" [{current}]" if current else ""
+    return input(f"{question}{hint}\n  > ").strip() or current
+
+
+def _place_of(city: str):
+    try:
+        from skills.weather_manager import _geocode
+        return _geocode(city)
+    except Exception:
+        return None
+
+
 def main():
     print("🌱 Aria first-run setup\n")
     if not os.path.exists(EXAMPLE_PATH):
@@ -71,9 +145,19 @@ def main():
             values[key] = ans
         print()
 
+    print("About you\n")
+    profile = {}
+    if os.path.exists(PROFILE_PATH):
+        with open(PROFILE_PATH) as f:
+            profile = json.load(f)
+    profile, values = about_you(_ask, profile, values, place_of=_place_of)
+    print()
+
     with open(ENV_PATH, 'w') as f:
         f.write(render_env(template, values))
-    print(f"✅ Wrote {ENV_PATH}\n")
+    with open(PROFILE_PATH, 'w') as f:
+        json.dump(profile, f, indent=4)
+    print(f"✅ Wrote {ENV_PATH} and {PROFILE_PATH}\n")
 
     print("Running the health check to show what's left:\n" + "-" * 50)
     try:

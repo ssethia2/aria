@@ -22,7 +22,7 @@ insight, moments) share a daily budget, and every judge reads the same standing 
 the same log of what she's already told him, so a rule binds every monitor and none
 repeats another. Reports (reminders he set, digests, results) always go through.
 
-Quiet hours (23:00–08:00 by default): monitors still RUN and act, but notifications
+Quiet hours (QUIET_HOURS, 23:00–08:00 by default): monitors still RUN and act, but notifications
 queue and flush as one "while you were away" digest in the morning. Notifications
 marked urgent bypass quiet hours. State (seen ids, queued pings) persists in
 engine_state.json so restarts don't re-notify or drop the queue.
@@ -2115,12 +2115,14 @@ class ProactiveEngine:
 
 
 def default_engine(notify_fn=send_telegram) -> ProactiveEngine:
+    import clock
+    quiet = clock.quiet_hours()
     return ProactiveEngine(
-        monitors=[CommitmentMonitor(), EmailDigestMonitor(), MomentMonitor(), ChaseMonitor(),
+        monitors=[CommitmentMonitor(), EmailDigestMonitor(), MomentMonitor(quiet_hours=quiet), ChaseMonitor(),
                   InsightMonitor(), ReflectionMonitor(), WeeklyReflectionMonitor(),
                   ReplyResolveMonitor(), NetflixMonitor(), HealthMonitor(), HeartbeatMonitor(),
                   JobScoutMonitor()],
-        notify_fn=notify_fn,
+        notify_fn=notify_fn, quiet_hours=quiet,
     )
 
 
