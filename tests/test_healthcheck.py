@@ -15,17 +15,17 @@ import healthcheck as hc
 class TestBriefingCheck(unittest.TestCase):
     def test_a_new_install_is_not_told_its_briefing_failed(self):
         import morning_run
+        slot = hc.datetime.now().astimezone() - hc.timedelta(hours=3)    # well past the slot
         with tempfile.TemporaryDirectory() as d, \
              patch.object(hc, 'BASE', d), \
-             patch.object(morning_run, 'load_state', return_value={}):
+             patch.object(morning_run, 'load_state', return_value={}), \
+             patch.object(morning_run, 'scheduled_for', return_value=slot):
             status, detail = hc.check_briefing_today()
             self.assertEqual(status, hc.OK, detail)
             self.assertIn("new install", detail)
             os.makedirs(os.path.join(d, 'reports'))
             open(os.path.join(d, 'reports', 'daily_summary_2026-01-01.md'), 'w').close()
-            with patch.object(morning_run, 'scheduled_for',
-                              return_value=hc.datetime.now().astimezone() - hc.timedelta(hours=3)):
-                self.assertEqual(hc.check_briefing_today()[0], hc.WARN)   # one ran before: a miss
+            self.assertEqual(hc.check_briefing_today()[0], hc.WARN)   # one ran before: a miss
 
 
 class TestStatusLogic(unittest.TestCase):

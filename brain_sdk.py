@@ -69,9 +69,14 @@ def _clean_env() -> dict:
     Also loads Aria's tools UP FRONT (ENABLE_TOOL_SEARCH=false). With ~50 MCP tools Claude
     Code defers them behind a ToolSearch round-trip, and evals caught the deferred mode
     announcing actions it never took ("Done — moved to Monday" with no reschedule call:
-    3 of 7 trials) — 0 of 5 with tools loaded eagerly, plus one less round-trip per turn."""
+    3 of 7 trials) — 0 of 5 with tools loaded eagerly, plus one less round-trip per turn.
+
+    And no Claude Code auto-memory: her memory is her own (memory.py). With it on, the CLI
+    read the notes a developer's Claude Code session keeps for this folder, and in an eval
+    she blamed a missed reminder on "the move to the AWS server", which no tool had said."""
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     env["ENABLE_TOOL_SEARCH"] = "false"
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     return env
 
 
