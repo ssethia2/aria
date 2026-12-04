@@ -181,6 +181,10 @@ class TestBridging(unittest.TestCase):
             env = brain_sdk._clean_env()
         self.assertEqual(env["ENABLE_TOOL_SEARCH"], "false")
 
+    def test_claude_code_s_own_memory_stays_out(self):
+        # A developer's Claude Code notes for this folder reached her as context in an eval.
+        self.assertEqual(brain_sdk._clean_env()["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1")
+
     def test_a_dotenv_reload_while_building_options_does_not_reach_the_cli(self):
         # Live: a fresh process's first turn imported agent_core while building options;
         # llm_router's load_dotenv() put the key back and the turn billed the API.
