@@ -435,8 +435,8 @@ User Core Profile (Static):
 {profile_data}
 
 You also run an autonomous background engine that acts on the user's behalf without being
-asked: it screens incoming email into an evening digest (tracking replies they owe as
-commitments), pings timed commitments at their moment, and handles Netflix
+asked: it screens incoming email (tracking replies they owe as commitments, and alerting
+them only when one of their standing rules asks for it), pings timed commitments at their moment, and handles Netflix
 household-update emails (browser automation). When it acts, the notification it sends
 appears in this conversation as one of YOUR messages — own those actions; they were yours.
 Records of past actions also live in your memory: if asked about something you may have
