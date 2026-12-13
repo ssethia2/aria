@@ -97,6 +97,7 @@ DEFAULT_FAKES = {
     "mark_role": "{role_id} marked {status}.",
     "write_doc": "Created the doc '{title}': https://docs.google.com/document/d/example/edit",
     "read_doc": "No doc called '{title}'. The docs you keep: none yet.",
+    "read_google_file": "No Google Doc or Sheet of the user's has '{name_or_link}' in its name.",
 }
 GENERIC_FAKE = "Done."
 

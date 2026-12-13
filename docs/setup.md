@@ -60,7 +60,7 @@ Running Aria on a server? Sign in on your own computer and copy the token files 
 
 With the Gmail-API path set up (`auth_google.py` requests the calendar scopes too), tell Aria *"set up my calendars"* in chat — it lists your calendars and you pick which is shared. Calendar create/edit/delete then work. (The Google Cloud project must have the **Calendar API** enabled.)
 
-**Sheets and Docs (optional):** enable the **Google Sheets**, **Google Docs** and **Google Drive** APIs in the same Google Cloud project, then run `python3 auth_google.py --files`. It asks for one permission, `drive.file`: Aria can create sheets and docs and work in those, and can't see anything else in your Drive (ADR 0011). The tables she keeps (your job applications, anything you ask her to track) then live in Google Sheets you can open and edit; until you connect, she keeps them locally and moves them over the first time she uses them after.
+**Sheets and Docs (optional):** enable the **Google Sheets**, **Google Docs** and **Google Drive** APIs in the same Google Cloud project, then run `python3 auth_google.py --files`. It asks Aria to create sheets and docs and change only the ones she made (`drive.file`), and to read, never change, your own Google Docs and Sheets, finding them by name (ADR 0011, 0012). She can't edit, share or delete anything of yours, or open other files in your Drive. The tables she keeps (your job applications, anything you ask her to track) then live in Google Sheets you can open and edit; until you connect, she keeps them locally and moves them over the first time she uses them after.
 
 ## Optional features
 

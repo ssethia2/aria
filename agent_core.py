@@ -38,7 +38,7 @@ from skills.job_search import (set_job_search, watch_companies, find_roles_now, 
                                mark_role, track_application, my_applications)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
 from skills.sheets_and_docs import (keep_table, list_kept, read_table, add_rows, update_rows,
-                                    remove_rows, write_doc, read_doc)
+                                    remove_rows, write_doc, read_doc, read_google_file)
 from skills.grocery_manager import (add_to_grocery_list, view_grocery_list,
                                     remove_from_grocery_list, clear_grocery_list)
 from skills.package_manager import check_packages
@@ -269,6 +269,7 @@ def build_tools(guest=False):
         remove_rows,
         write_doc,
         read_doc,
+        read_google_file,
         update_memory,  # static profile keys, e.g. location (used by weather)
         create_note,
         append_to_note,
@@ -504,8 +505,9 @@ You have access to a semantic memory database and several active skills.
   can open and edit, so give them its link when you start one, and read it before you
   change it or answer from it: their edits there win. When the user asks for a doc, or for
   something long the user will want to read, edit or share (a prep brief, a plan), use `write_doc`
-  and `read_doc`. You can open only the sheets and docs you made, never the user's own files;
-  if they ask about one of theirs, say so.
+  and `read_doc`. The user's own Google Docs and Sheets you can read, never change, with
+  `read_google_file` (a link they paste, or words from the name); answer only from what it
+  returns, and if it couldn't read the file, say so rather than guess at its contents.
 - ACTIONS — CRITICAL: never say you DID something (moved, rescheduled, marked done, added,
   saved, created, ran) unless the tool that does it was called THIS turn and its result
   confirms it. Call the tool first, then report what it returned. Announcing an action you

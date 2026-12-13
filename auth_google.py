@@ -19,15 +19,19 @@ BASE = os.path.dirname(__file__)
 
 
 def files():
-    """Connect Google Sheets and Docs (ADR 0011): a token of its own, scope drive.file, so
-    she reaches only the files she creates. Gmail's token is not touched."""
+    """Connect Google Sheets and Docs (ADR 0011, 0012): a token of its own. She writes only
+    the files she creates (drive.file) and reads the user's own docs and sheets, read-only.
+    Gmail's token is not touched."""
     from skills import google_files
     creds_path = os.path.join(BASE, 'credentials.json')
     if not os.path.exists(creds_path):
         print("Error: credentials.json not found!")
         return
-    print("Opening browser to connect Google Sheets and Docs, with one permission:")
-    print("  - drive.file: only the files Aria creates, nothing else in your Drive")
+    print("Opening browser to connect Google Sheets and Docs. Aria asks to:")
+    print("  - create sheets and docs, and change only the ones she created (drive.file)")
+    print("  - read your own Google Docs and Sheets, never change them (read-only)")
+    print("  - see the names of your Drive files, to find one you mention (read-only)")
+    print("She can't edit, share or delete anything of yours.")
     flow = InstalledAppFlow.from_client_secrets_file(creds_path, google_files.SCOPES)
     creds = flow.run_local_server(port=0)
     import token_store

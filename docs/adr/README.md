@@ -16,7 +16,8 @@ Use these when the *why* would otherwise live only in a code comment or someone'
 | [0008](0008-retire-cold-storage-tier.md) | Retire the cold-storage tier: one uncapped, dated semantic store | Accepted (supersedes 0002 Tier 3) |
 | [0009](0009-moments-and-one-gate.md) | Proactivity as an engine: moments, legwork first, one gate | Accepted (builds on 0004) |
 | [0010](0010-conversations-are-memory.md) | Conversations are memory: every exchange is compacted nightly | Accepted (extends 0002/0008) |
-| [0011](0011-sheets-and-docs-drive-file.md) | Google Sheets and Docs, with drive.file only, on a token of its own | Accepted |
+| [0011](0011-sheets-and-docs-drive-file.md) | Google Sheets and Docs, with drive.file only, on a token of its own | Accepted (reading widened by 0012) |
+| [0012](0012-read-their-own-docs-and-sheets.md) | Reading the user's own Google Docs and Sheets, read-only | Accepted (widens 0011) |
 
 ## Writing a new ADR
 

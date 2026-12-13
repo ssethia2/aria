@@ -1,19 +1,30 @@
-"""Google Sheets and Docs that Aria creates, and nothing else in their Drive (ADR 0011).
+"""Google Sheets and Docs: the ones Aria creates, and reading the user's own (ADR 0011, 0012).
 
 The one place a Sheets, Docs or Drive client is built, as get_gmail_service() is for
-Gmail. Its token is its own (token_files.json, scope drive.file): drive.file reaches only
-the files this app created, so she can't open, list or change anything else the user keeps in
-Drive, and nothing here can touch Gmail or Calendar. Connect it once with
-`python3 auth_google.py --files`; until then `connected()` is False and callers keep their
-tables locally (tables.py).
+Gmail. Its token is its own (token_files.json), and nothing here can touch Gmail or
+Calendar. Writing reaches only the files this app created (drive.file). Reading also
+reaches the user's own Google Docs and Sheets, read-only, and the names of their Drive
+files so she can find one (documents.readonly, spreadsheets.readonly,
+drive.metadata.readonly): she can't change, share or delete anything of theirs. Connect it
+once with `python3 auth_google.py --files`; until then `connected()` is False and callers
+keep their tables locally (tables.py). A token made before ADR 0012 has drive.file alone:
+everything she made still works, and `can_read_theirs()` is False until the sign-in is redone.
 
 Cells are written RAW, never parsed: text from their mail lands in these sheets, and a cell
 that begins with "=" must stay text, not become a formula.
 """
+import json
 import os
 import re
 
-SCOPES = ['https://www.googleapis.com/auth/drive.file']
+FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+READ_SCOPES = ['https://www.googleapis.com/auth/documents.readonly',
+               'https://www.googleapis.com/auth/spreadsheets.readonly',
+               'https://www.googleapis.com/auth/drive.metadata.readonly']
+SCOPES = [FILE_SCOPE] + READ_SCOPES
+DOC = 'application/vnd.google-apps.document'
+SHEET = 'application/vnd.google-apps.spreadsheet'
+_KINDS = {DOC: 'doc', SHEET: 'sheet'}
 TOKEN_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                           'token_files.json')
 
@@ -34,12 +45,24 @@ def connected() -> bool:
     return os.path.exists(TOKEN_PATH)
 
 
+def can_read_theirs() -> bool:
+    """Whether the sign-in lets her read the user's own docs and sheets (ADR 0012)."""
+    try:
+        with open(TOKEN_PATH) as f:
+            granted = json.load(f).get('scopes') or []
+    except (OSError, ValueError):
+        return False
+    if isinstance(granted, str):
+        granted = granted.split()
+    return set(READ_SCOPES) <= set(granted)
+
+
 def _creds():
     from google.oauth2.credentials import Credentials
     if not connected():
         raise NotConnected("Google Sheets and Docs aren't connected yet.")
     try:
-        creds = Credentials.from_authorized_user_file(TOKEN_PATH, SCOPES)
+        creds = Credentials.from_authorized_user_file(TOKEN_PATH)   # its own scopes
     except ValueError as e:
         raise NotConnected(f"token_files.json is unreadable: {e}") from e
     if not creds.valid:
@@ -188,3 +211,62 @@ def _text_of(content: list) -> str:
 def read_doc(did: str) -> str:
     doc = _call(_service('docs', 'v1').documents().get(documentId=did))
     return re.sub(r'\n{3,}', '\n\n', _text_of(doc.get('body', {}).get('content'))).strip()
+
+
+# ---- the user's own docs and sheets, read-only (ADR 0012) --------------------------------
+
+_ID_IN_LINK = re.compile(r'/(?:document|spreadsheets|file)/(?:u/\d+/)?d/([A-Za-z0-9_-]{20,})'
+                         r'|[?&]id=([A-Za-z0-9_-]{20,})')
+
+
+def file_id(text: str):
+    """The file id in a Google Docs, Sheets or Drive link, or a bare id; None for a name."""
+    text = (text or '').strip()
+    m = _ID_IN_LINK.search(text)
+    if m:
+        return m.group(1) or m.group(2)
+    if (re.fullmatch(r'[A-Za-z0-9_-]{40,}', text)       # a random id, not a long file name
+            and len(re.findall(r'[A-Z]', text)) >= 4 and len(re.findall(r'\d', text)) >= 3):
+        return text
+    return None
+
+
+def _file(meta: dict) -> dict:
+    mime = meta.get('mimeType', '')
+    return {'id': meta['id'], 'name': meta.get('name', ''), 'kind': _KINDS.get(mime, mime),
+            'url': meta.get('webViewLink', ''), 'modified': (meta.get('modifiedTime') or '')[:10]}
+
+
+_FIELDS = 'id,name,mimeType,modifiedTime,webViewLink'
+
+
+def find(words: str, limit: int = 8) -> list:
+    """The user's Google Docs and Sheets whose name contains `words`, most recently edited
+    first: [{id, name, kind, url, modified}]."""
+    q = words.strip().replace('\\', '\\\\').replace("'", "\\'")
+    got = _call(_service('drive', 'v3').files().list(
+        q=f"name contains '{q}' and trashed = false "
+          f"and (mimeType = '{DOC}' or mimeType = '{SHEET}')",
+        orderBy='modifiedTime desc', pageSize=limit, fields=f'files({_FIELDS})',
+        supportsAllDrives=True, includeItemsFromAllDrives=True))
+    return [_file(m) for m in got.get('files', [])]
+
+
+def describe(fid: str) -> dict:
+    """What a file is: {id, name, kind ('doc', 'sheet' or its type), url, modified}. Gone if
+    it doesn't exist or isn't shared with the user (Drive answers 404 to both)."""
+    return _file(_call(_service('drive', 'v3').files().get(
+        fileId=fid, fields=_FIELDS, supportsAllDrives=True)))
+
+
+def read_workbook(sid: str, max_rows: int = 200) -> list:
+    """Every tab of a spreadsheet as [(tab title, rows)], each tab's first max_rows rows as text."""
+    sheets = _service('sheets', 'v4')
+    meta = _call(sheets.spreadsheets().get(spreadsheetId=sid, fields='sheets.properties.title'))
+    tabs = [t['properties']['title'] for t in meta.get('sheets', [])]
+    if not tabs:
+        return []
+    ranges = ["'" + t.replace("'", "''") + f"'!A1:ZZ{max_rows}" for t in tabs]
+    got = _call(sheets.spreadsheets().values().batchGet(
+        spreadsheetId=sid, ranges=ranges, valueRenderOption='FORMATTED_VALUE'))
+    return [(t, r.get('values', [])) for t, r in zip(tabs, got.get('valueRanges', []))]
