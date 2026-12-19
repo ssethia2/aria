@@ -45,6 +45,8 @@ git ls-files -o -i --exclude-standard --directory \
     > "$LIST"
 rsync -a -r --files-from="$LIST" --rsync-path="sudo -u $NAME rsync" . "$HOST:/home/$NAME/aria/"
 rm -f "$LIST"
+# The Mac's copies are usually 644; on a shared server the secrets are for this user alone.
+ssh "$HOST" "sudo -u $NAME bash -c 'cd /home/$NAME/aria && chmod 600 .env credentials.json token*.json allow.json profile.json 2>/dev/null || true'"
 
 echo "[3/4] Brain sessions start fresh there (bridged from the recent turns)"
 # A session lives in the Claude Code install that ran it; the server's can't resume the Mac's.
