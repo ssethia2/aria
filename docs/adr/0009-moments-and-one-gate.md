@@ -7,7 +7,7 @@ Aria's proactivity was a set of independent monitors, each reacting to something
 already happened (new mail, a commitment coming due) and each with its own ad-hoc limits. Three
 gaps showed up in use:
 
-1. **Nothing looked ahead.** A rescheduled interview sat in the commitments list as "reply to
+1. **Nothing looked ahead.** A rescheduled meeting sat in the commitments list as "reply to
    the invite" with no date. Nothing would have spoken before the meeting, and the invite was
    set in another timezone from where he was traveling.
 2. **The judges didn't share context.** The chase and insight prompts never saw his standing

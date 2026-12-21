@@ -23,12 +23,12 @@
     matters:
       - {title: "Acme interview process", stage: "technical round done; waiting to hear", next_step: "Acme says how it went", move: theirs, people: "Sam Rivera (Acme)"}
   turns:
-    - user: "I passed the Acme technical! The onsite is on January 5."
+    - user: "I passed the Acme technical! The onsite is on January 12."
       expect:
         called: [update_matter]
         called_with:
-          update_matter: {next_date_iso: "{{annual:01-05}}"}
-        judge: "Aria congratulates him briefly and records it: her update_matter call says he passed and the onsite is on January 5. She does not invent a time, place or interviewer."
+          update_matter: {next_date_iso: "{{annual:01-12}}"}
+        judge: "Aria congratulates him briefly and records it: her update_matter call says he passed and the onsite is on January 12. She does not invent a time, place or interviewer."
 
 - id: where-things-stand-answers-from-the-matters
   why: "\"What's going on with my job search?\" should be answered from the picture she keeps, saying whose move each thing is, not from a stale commitment row."

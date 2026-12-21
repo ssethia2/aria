@@ -6,7 +6,7 @@ lets her read. Its writing rules stand.
 ## Context
 ADR 0011 gave her `drive.file` alone, so she could open only the files she created. It left
 reading his own files to "its own ADR when there is a concrete need". That need came up:
-he wants to say "what does my resume say" or paste a link to a sheet and get an answer.
+he wants to ask what one of his docs says, or paste a link to a sheet, and get an answer.
 Until now she could only say she couldn't open it (an eval held her to that). He agreed
 that reading any of his docs and sheets is fine.
 

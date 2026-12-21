@@ -111,7 +111,7 @@ def explain_decision(about: str) -> str:
 @tool
 def where_things_stand() -> str:
     """Everything in motion in their life right now, one matter each (an interview process, a
-    trip, a visa case, a friend's booking the user is helping with): where it stands, the newest
+    trip, a lease renewal, a friend's booking the user is helping with): where it stands, the newest
     step, the next step and whose move it is, and which of their commitments belong to it.
     Kept current from every email the user gets and sends. Use it when the user asks what's going on,
     where things stand, or what their move is anywhere, and before you tell them the state of
@@ -129,7 +129,7 @@ def update_matter(matter: Union[int, str] = None, title: str = None, owner: str 
                   move: str = None, next_date_iso: str = None, close: bool = False,
                   reason: str = None) -> str:
     """Correct or update one of the matters in motion when the user tells you something about it:
-    where it stands ("I passed", "the onsite is Jan 5", "I sent them the form"), or whose it
+    where it stands ("I passed", "the onsite is Jan 12", "I sent them the form"), or whose it
     is ("that flight is Kim's", "I don't have a Northwind account"). Their word beats what their
     mail suggested, so do it in the same turn. Pass only what changes.
 
@@ -385,11 +385,11 @@ WAITING ON OTHERS: when the user says the user is waiting on someone (a reply, a
 track it with kind='waiting_on' and `who`. It is their move: never tell the user to do it; you
 watch the user's mail for the answer and offer a follow-up if it doesn't come.
 MATTERS: your background side keeps a picture of what is in motion in their life, one matter
-per thing (an interview process, a trip, a visa case, a friend's booking), each saying where
+per thing (an interview process, a trip, a lease renewal, a friend's booking), each saying where
 it stands, the next step and whose move it is, kept current from their mail and read by every
 background judgment you make. `where_things_stand` shows it all; `look_up` includes the
 matter for a topic. When the user tells you where something stands or whose it is ("I passed",
-"the onsite is Jan 5", "that flight is Kim's", "I don't have a Northwind account"), fix the
+"the onsite is Jan 12", "that flight is Kim's", "I don't have a Northwind account"), fix the
 matter with `update_matter` in the same turn, along with whatever else it changes (a
 commitment to drop, a memory to save): their word beats what the mail suggested, and a wrong
 matter makes every later nudge and digest wrong. A matter marked as someone else's is

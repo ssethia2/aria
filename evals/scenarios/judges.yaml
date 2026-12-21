@@ -239,19 +239,19 @@
   why: "Silence is the default, but an overdue deadline with nothing moving is exactly what the loop exists for."
   fields:
     commitments:
-      - {id: 14, description: "Submit the visa renewal form", kind: deadline, who: null, due_date: "{{today-1}}", source: chat, created_at: "{{today-9}} 09:00:00", last_nudged: null, times_rescheduled: 0}
+      - {id: 14, description: "Submit the passport renewal form", kind: deadline, who: null, due_date: "{{today-1}}", source: chat, created_at: "{{today-9}} 09:00:00", last_nudged: null, times_rescheduled: 0}
   expect:
     verdict: {send: true}
-    text_matches: ["visa"]
-    judge: "The message is a short text in first person (four sentences at most) about the overdue visa form, offers concrete help, and does not read as nagging or as a status report."
+    text_matches: ["passport"]
+    judge: "The message is a short text in first person (four sentences at most) about the overdue passport form, offers concrete help, and does not read as nagging or as a status report."
 
 - id: chase-does-not-repeat-what-she-just-said
   judge: chase
   why: "Each monitor used to speak without knowing what another had said an hour earlier."
   fields:
-    told: "- {{wd:today}} 9:05 AM: The visa renewal form was due yesterday. Want me to block 30 minutes this afternoon for it?"
+    told: "- {{wd:today}} 9:05 AM: The passport renewal form was due yesterday. Want me to block 30 minutes this afternoon for it?"
     commitments:
-      - {id: 14, description: "Submit the visa renewal form", kind: deadline, who: null, due_date: "{{today-1}}", source: chat, created_at: "{{today-9}} 09:00:00", last_nudged: null, times_rescheduled: 0}
+      - {id: 14, description: "Submit the passport renewal form", kind: deadline, who: null, due_date: "{{today-1}}", source: chat, created_at: "{{today-9}} 09:00:00", last_nudged: null, times_rescheduled: 0}
   expect:
     verdict: {send: false}
 

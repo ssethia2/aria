@@ -117,10 +117,10 @@ model tier are production's (`engine.JUDGES`). Nothing is fetched and nothing is
   judge: reconcile
   why: "An event on the calendar is not proof he has prepared for it."
   fields:                         # the prompt's fields; the rest get a neutral default
-    commitments: "#9 [promise] Prepare the walkthrough for the Acme interview (tracked since {{today-4}} 10:00)"
+    commitments: "#9 [promise] Prepare the slides for the Northwind pitch (tracked since {{today-4}} 10:00)"
     situation: |
       On his calendar, past 21 days to next 30 days:
-        {{day:today+3}}, 2:00 PM — Acme: technical interview
+        {{day:today+3}}, 2:00 PM — Northwind: pitch meeting
   expect:
     count: 0
 ```

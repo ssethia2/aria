@@ -22,7 +22,7 @@ posture of ADR 0003 and ADR 0006, so it is recorded here.
 4. **Tables are generic** (`tables.py`): rows with named columns, kept as a Google Sheet,
    read fresh every time so his edits win, matched by value rather than position so his
    sorting can't misdirect a write. Until Sheets is connected a table is kept locally and
-   moves to a sheet on first use after. His job applications are the first table
+   moves to a sheet on first use after. Job applications are the first table
    (`applications.py`); the chat tools in `skills/sheets_and_docs.py` let her keep others
    without code.
 5. **Cells are written RAW.** Text from his mail lands in these sheets; a cell starting
