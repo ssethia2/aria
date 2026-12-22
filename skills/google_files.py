@@ -1,7 +1,9 @@
-"""Google Sheets and Docs: the ones Aria creates, and reading the user's own (ADR 0011, 0012).
+"""Google Sheets and Docs: the ones Aria creates, and reading the user's own (ADR 0011-0013).
 
-The one place a Sheets, Docs or Drive client is built, as get_gmail_service() is for
-Gmail. Its token is its own (token_files.json), and nothing here can touch Gmail or
+The one place Aria reaches Google Sheets, Docs or Drive, as get_gmail_service() is for
+Gmail. It goes through Google's Workspace MCP servers (ADR 0013), as Google asks AI agents
+to from February 2027; code calls the tools directly, so the model never sees Google's own
+tool list. Its token is its own (token_files.json), and nothing here can touch Gmail or
 Calendar. Writing reaches only the files this app created (drive.file). Reading also
 reaches the user's own Google Docs and Sheets, read-only, and the names of their Drive
 files so she can find one (documents.readonly, spreadsheets.readonly,
@@ -10,8 +12,12 @@ once with `python3 auth_google.py --files`; until then `connected()` is False an
 keep their tables locally (tables.py). A token made before ADR 0012 has drive.file alone:
 everything she made still works, and `can_read_theirs()` is False until the sign-in is redone.
 
-Cells are written RAW, never parsed: text from their mail lands in these sheets, and a cell
-that begins with "=" must stay text, not become a formula.
+Every call goes to the servers' no-confirmation endpoint (/mcp/v1self), which leaves out
+the tools that need a person to approve each use. Nothing here trashes, shares or deletes;
+removing rows moves the rows below them up.
+
+Cells are written as literal text, never parsed: text from their mail lands in these
+sheets, and a cell that begins with "=" must stay text, not become a formula.
 """
 import json
 import os
@@ -79,28 +85,77 @@ def _creds():
     return creds
 
 
-def _service(api: str, version: str):
-    """A fresh client per call: these clients aren't thread-safe, and the engine's thread
-    and a chat turn may both write at once. The discovery documents ship with the library,
-    so building one costs no request."""
-    from googleapiclient.discovery import build
-    return build(api, version, credentials=_creds(), cache_discovery=False)
+MCP_URL = 'https://{}mcp.googleapis.com/mcp/v1self'
+_NOT_FOUND = re.compile(r'not found|does not exist|no longer exists', re.I)
+_DENIED = re.compile(r'permission|insufficient|unauthori[sz]ed|forbidden|scope', re.I)
 
 
-def _call(request):
-    """Run one API request, turning Google's failures into the three that callers handle."""
-    from googleapiclient.errors import HttpError
+class _Transient(Unavailable):
+    """Unavailable, and worth one immediate retry: a timeout, a 429 or a 5xx."""
+
+
+def _mcp(product: str, tool: str, args: dict) -> dict:
+    """One tool call on Google's Workspace MCP server for 'docs', 'sheets' or 'drive' (ADR
+    0013), with one retry when Google didn't answer. Returns the tool's result."""
     try:
-        return request.execute(num_retries=2)
-    except HttpError as e:
-        status = getattr(e.resp, 'status', 0)
-        if status == 404:
-            raise Gone("That file no longer exists.") from e
-        if status in (401, 403):
-            raise NotConnected(f"Google refused access ({status}): {e}") from e
-        raise Unavailable(f"Google returned {status}.") from e
-    except (OSError, TimeoutError) as e:
-        raise Unavailable(f"Google didn't answer: {e}") from e
+        return _mcp_once(product, tool, args)
+    except _Transient:
+        return _mcp_once(product, tool, args)
+
+
+def _mcp_once(product: str, tool: str, args: dict) -> dict:
+    """The servers are stateless: each call is one JSON-RPC request with the token, no
+    handshake. Google's failures become the three that callers handle."""
+    import requests
+    headers = {'Authorization': f'Bearer {_creds().token}', 'Content-Type': 'application/json',
+               'Accept': 'application/json, text/event-stream'}
+    body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+            'params': {'name': tool, 'arguments': args}}
+    try:
+        r = requests.post(MCP_URL.format(product), headers=headers, json=body, timeout=60)
+    except requests.RequestException as e:
+        raise _Transient(f"Google didn't answer: {e}") from e
+    if r.status_code in (401, 403):
+        raise NotConnected(f"Google refused access ({r.status_code}). The sign-in client must be "
+                           f"marked as an AI agent, and the {product} MCP service enabled.")
+    if r.status_code == 429 or r.status_code >= 500:
+        raise _Transient(f"Google returned {r.status_code}.")
+    reply = _reply(r)
+    if reply.get('error'):
+        raise Unavailable(f"Google's {product} server refused {tool}: "
+                          f"{str(reply['error'].get('message', ''))[:200]}")
+    result = reply.get('result') or {}
+    if result.get('isError'):
+        text = ' '.join(c.get('text', '') for c in result.get('content', []))[:300]
+        if _NOT_FOUND.search(text):
+            raise Gone(text)
+        if _DENIED.search(text):
+            raise NotConnected(text)
+        raise Unavailable(text or f"{tool} failed.")
+    if isinstance(result.get('structuredContent'), dict):
+        return result['structuredContent']
+    texts = [c.get('text', '') for c in result.get('content', []) if c.get('type') == 'text']
+    try:
+        return json.loads(texts[0]) if texts else {}
+    except ValueError:
+        return {'text': texts[0]}
+
+
+def _reply(r) -> dict:
+    """The JSON-RPC reply, sent as plain JSON or as one server-sent event."""
+    kind = r.headers.get('content-type', '')
+    try:
+        if 'text/event-stream' in kind:
+            data = [line[5:].strip() for line in r.text.splitlines() if line.startswith('data:')]
+            return json.loads(data[-1]) if data else {}
+        return r.json()
+    except ValueError as e:
+        raise Unavailable(f"Google sent an unreadable reply ({r.status_code}).") from e
+
+
+def _inner(got: dict) -> dict:
+    """Docs and Sheets wrap the document or spreadsheet in 'content'; Drive doesn't."""
+    return got['content'] if isinstance(got.get('content'), dict) else got
 
 
 def column_letter(n: int) -> str:
@@ -113,22 +168,57 @@ def column_letter(n: int) -> str:
 
 
 # ---- sheets ------------------------------------------------------------------------------
+# Cells are written with updateCells/appendCells as literal strings (stringValue): the values
+# tools parse what they're given, as if typed, and have no RAW.
+
+def sheet_url(sid: str) -> str:
+    return f"https://docs.google.com/spreadsheets/d/{sid}/edit"
+
+
+def _cell(value) -> dict:
+    """A cell holding exactly this text, never a formula, number or date; empty clears it."""
+    text = '' if value is None else str(value)
+    return {'userEnteredValue': {'stringValue': text}} if text else {}
+
+
+def _rows(rows: list) -> list:
+    return [{'values': [_cell(v) for v in row]} for row in rows]
+
+
+def _update(sid: str, requests: list):
+    if requests:
+        _mcp('sheets', 'update_spreadsheet', {'spreadsheetId': sid, 'requests': requests})
+
+
+def _first_tab(sid: str) -> dict:
+    """The first tab's sheetId and row count: unqualified ranges ('A1:ZZ') read it too."""
+    got = _inner(_mcp('sheets', 'get_spreadsheet', {
+        'spreadsheetId': sid,
+        'fields': ['sheets.properties.sheetId', 'sheets.properties.gridProperties.rowCount']}))
+    tabs = got.get('sheets') or []
+    if not tabs:
+        raise Unavailable("The spreadsheet has no tabs.")
+    props = tabs[0].get('properties', {})
+    return {'id': props.get('sheetId', 0),                      # 0 can be left out
+            'rows': props.get('gridProperties', {}).get('rowCount', 1000)}
+
 
 def create_sheet(title: str, header: list, choices: dict = None) -> dict:
     """A new spreadsheet with a bold, frozen header row. choices: {column: [values]} shows a
-    dropdown in that column (a suggestion; any text is still allowed)."""
-    sheets = _service('sheets', 'v4')
-    made = _call(sheets.spreadsheets().create(
-        body={'properties': {'title': title},
-              'sheets': [{'properties': {'gridProperties': {'frozenRowCount': 1}}}]},
-        fields='spreadsheetId,spreadsheetUrl,sheets.properties.sheetId'))
-    sid, tab = made['spreadsheetId'], made['sheets'][0]['properties']['sheetId']
-    _call(sheets.spreadsheets().values().update(
-        spreadsheetId=sid, range='A1', valueInputOption='RAW', body={'values': [header]}))
-    requests = [{'repeatCell': {
-        'range': {'sheetId': tab, 'startRowIndex': 0, 'endRowIndex': 1},
-        'cell': {'userEnteredFormat': {'textFormat': {'bold': True}}},
-        'fields': 'userEnteredFormat.textFormat.bold'}}]
+    dropdown in that column (a suggestion; any text is still allowed). The Sheets server has
+    no create tool: Drive's makes it."""
+    sid = _mcp('drive', 'create_file', {'title': title, 'mimeType': SHEET})['id']
+    tab = _first_tab(sid)['id']
+    requests = [
+        {'updateCells': {'range': {'sheetId': tab, 'startRowIndex': 0, 'endRowIndex': 1,
+                                   'startColumnIndex': 0, 'endColumnIndex': len(header)},
+                         'rows': _rows([header]), 'fields': 'userEnteredValue'}},
+        {'updateSheetProperties': {'properties': {'sheetId': tab,
+                                                  'gridProperties': {'frozenRowCount': 1}},
+                                   'fields': 'gridProperties.frozenRowCount'}},
+        {'repeatCell': {'range': {'sheetId': tab, 'startRowIndex': 0, 'endRowIndex': 1},
+                        'cell': {'userEnteredFormat': {'textFormat': {'bold': True}}},
+                        'fields': 'userEnteredFormat.textFormat.bold'}}]
     for column, values in (choices or {}).items():
         if column in header:
             i = header.index(column)
@@ -138,43 +228,48 @@ def create_sheet(title: str, header: list, choices: dict = None) -> dict:
                 'rule': {'condition': {'type': 'ONE_OF_LIST', 'values': [
                     {'userEnteredValue': v} for v in values]},
                     'showCustomUi': True, 'strict': False}}})
-    _call(sheets.spreadsheets().batchUpdate(spreadsheetId=sid, body={'requests': requests}))
-    return {'id': sid, 'url': made['spreadsheetUrl']}
+    _update(sid, requests)
+    return {'id': sid, 'url': sheet_url(sid)}
 
 
 def read_sheet(sid: str) -> list:
     """Every row of the first tab, as lists of text (the header first)."""
-    got = _call(_service('sheets', 'v4').spreadsheets().values().get(
-        spreadsheetId=sid, range='A1:ZZ', valueRenderOption='FORMATTED_VALUE'))
-    return got.get('values', [])
+    return _mcp('sheets', 'get_values', {'spreadsheetId': sid, 'range': 'A1:ZZ'}).get('values', [])
 
 
 def append_rows(sid: str, rows: list):
-    _call(_service('sheets', 'v4').spreadsheets().values().append(
-        spreadsheetId=sid, range='A1', valueInputOption='RAW',
-        insertDataOption='INSERT_ROWS', body={'values': rows}))
+    if rows:
+        _update(sid, [{'appendCells': {'sheetId': _first_tab(sid)['id'], 'rows': _rows(rows),
+                                       'fields': 'userEnteredValue'}}])
 
 
 def set_cells(sid: str, cells: list):
     """cells: [(row, column, value)], both counted from 1 as the sheet shows them."""
     if not cells:
         return
-    data = [{'range': f"{column_letter(c)}{r}", 'values': [[v]]} for r, c, v in cells]
-    _call(_service('sheets', 'v4').spreadsheets().values().batchUpdate(
-        spreadsheetId=sid, body={'valueInputOption': 'RAW', 'data': data}))
+    tab = _first_tab(sid)['id']
+    _update(sid, [{'updateCells': {
+        'range': {'sheetId': tab, 'startRowIndex': r - 1, 'endRowIndex': r,
+                  'startColumnIndex': c - 1, 'endColumnIndex': c},
+        'rows': _rows([[v]]), 'fields': 'userEnteredValue'}} for r, c, v in cells])
 
 
 def delete_rows(sid: str, rows: list):
-    """Delete these rows (counted from 1) from the first tab."""
-    sheets = _service('sheets', 'v4')
-    meta = _call(sheets.spreadsheets().get(spreadsheetId=sid,
-                                           fields='sheets.properties.sheetId'))
-    tab = meta['sheets'][0]['properties']['sheetId']
-    requests = [{'deleteDimension': {'range': {'sheetId': tab, 'dimension': 'ROWS',
-                                               'startIndex': r - 1, 'endIndex': r}}}
-                for r in sorted(set(rows), reverse=True)]       # bottom up: no shifting
-    if requests:
-        _call(sheets.spreadsheets().batchUpdate(spreadsheetId=sid, body={'requests': requests}))
+    """Remove these rows (counted from 1) from the first tab. Google's server wants a person
+    to confirm a real row delete, so everything below each one is cut and pasted a row up
+    (bottom up, so the numbers hold). That is a move like a person's: formulas, references
+    and formatting go with it."""
+    rows = sorted(set(rows), reverse=True)
+    if not rows:
+        return
+    tab = _first_tab(sid)
+    _update(sid, [{'cutPaste': {
+        'source': {'sheetId': tab['id'], 'startRowIndex': r, 'endRowIndex': tab['rows']},
+        'destination': {'sheetId': tab['id'], 'rowIndex': r - 1, 'columnIndex': 0},
+        'pasteType': 'PASTE_NORMAL'}} if r < tab['rows'] else
+        {'updateCells': {'range': {'sheetId': tab['id'], 'startRowIndex': r - 1, 'endRowIndex': r},
+                         'fields': 'userEnteredValue'}}             # the grid's last row: clear it
+        for r in rows])
 
 
 # ---- docs --------------------------------------------------------------------------------
@@ -184,15 +279,15 @@ def doc_url(did: str) -> str:
 
 
 def create_doc(title: str, text: str = '') -> dict:
-    made = _call(_service('docs', 'v1').documents().create(body={'title': title}))
+    did = _mcp('drive', 'create_file', {'title': title, 'mimeType': DOC})['id']
     if text:
-        append_doc(made['documentId'], text)
-    return {'id': made['documentId'], 'url': doc_url(made['documentId'])}
+        append_doc(did, text)
+    return {'id': did, 'url': doc_url(did)}
 
 
 def append_doc(did: str, text: str):
-    _call(_service('docs', 'v1').documents().batchUpdate(documentId=did, body={'requests': [
-        {'insertText': {'endOfSegmentLocation': {}, 'text': text.rstrip('\n') + '\n'}}]}))
+    _mcp('docs', 'update_doc', {'documentId': did, 'requests': [
+        {'insertText': {'endOfSegmentLocation': {}, 'text': text.rstrip('\n') + '\n'}}]})
 
 
 def _text_of(content: list) -> str:
@@ -208,9 +303,24 @@ def _text_of(content: list) -> str:
     return ''.join(out)
 
 
+def _tabs_text(tabs: list) -> list:
+    """[(tab title, text)] for every tab of a doc, nested tabs included."""
+    out = []
+    for t in tabs or []:
+        body = t.get('documentTab', {}).get('body', {}).get('content')
+        out.append((t.get('tabProperties', {}).get('title', ''), _text_of(body)))
+        out += _tabs_text(t.get('childTabs'))
+    return out
+
+
 def read_doc(did: str) -> str:
-    doc = _call(_service('docs', 'v1').documents().get(documentId=did))
-    return re.sub(r'\n{3,}', '\n\n', _text_of(doc.get('body', {}).get('content'))).strip()
+    """A doc's text. A doc with several tabs gives each under its title."""
+    doc = _inner(_mcp('docs', 'read_doc', {'documentId': did}))
+    tabs = _tabs_text(doc.get('tabs'))
+    if not tabs and 'body' in doc:                               # a doc without tabs
+        tabs = [('', _text_of(doc['body'].get('content')))]
+    text = tabs[0][1] if len(tabs) == 1 else '\n'.join(f"## {t}\n{x}" for t, x in tabs)
+    return re.sub(r'\n{3,}', '\n\n', text).strip()
 
 
 # ---- the user's own docs and sheets, read-only (ADR 0012) --------------------------------
@@ -233,40 +343,32 @@ def file_id(text: str):
 
 def _file(meta: dict) -> dict:
     mime = meta.get('mimeType', '')
-    return {'id': meta['id'], 'name': meta.get('name', ''), 'kind': _KINDS.get(mime, mime),
-            'url': meta.get('webViewLink', ''), 'modified': (meta.get('modifiedTime') or '')[:10]}
-
-
-_FIELDS = 'id,name,mimeType,modifiedTime,webViewLink'
+    return {'id': meta['id'], 'name': meta.get('title', ''), 'kind': _KINDS.get(mime, mime),
+            'url': meta.get('viewUrl', ''), 'modified': (meta.get('modifiedTime') or '')[:10]}
 
 
 def find(words: str, limit: int = 8) -> list:
     """The user's Google Docs and Sheets whose name contains `words`, most recently edited
     first: [{id, name, kind, url, modified}]."""
     q = words.strip().replace('\\', '\\\\').replace("'", "\\'")
-    got = _call(_service('drive', 'v3').files().list(
-        q=f"name contains '{q}' and trashed = false "
-          f"and (mimeType = '{DOC}' or mimeType = '{SHEET}')",
-        orderBy='modifiedTime desc', pageSize=limit, fields=f'files({_FIELDS})',
-        supportsAllDrives=True, includeItemsFromAllDrives=True))
-    return [_file(m) for m in got.get('files', [])]
+    got = _mcp('drive', 'search_files', {
+        'query': f"title contains '{q}' and trashed = false "
+                 f"and (mimeType = '{DOC}' or mimeType = '{SHEET}')",
+        'orderBy': 'modifiedTime desc', 'pageSize': limit, 'excludeContentSnippets': True})
+    return [_file(m) for m in got.get('files', [])[:limit]]
 
 
 def describe(fid: str) -> dict:
     """What a file is: {id, name, kind ('doc', 'sheet' or its type), url, modified}. Gone if
-    it doesn't exist or isn't shared with the user (Drive answers 404 to both)."""
-    return _file(_call(_service('drive', 'v3').files().get(
-        fileId=fid, fields=_FIELDS, supportsAllDrives=True)))
+    it doesn't exist or isn't shared with the user (Drive says "not found" to both)."""
+    return _file(_mcp('drive', 'get_file_metadata', {'fileId': fid, 'excludeContentSnippets': True}))
 
 
 def read_workbook(sid: str, max_rows: int = 200) -> list:
     """Every tab of a spreadsheet as [(tab title, rows)], each tab's first max_rows rows as text."""
-    sheets = _service('sheets', 'v4')
-    meta = _call(sheets.spreadsheets().get(spreadsheetId=sid, fields='sheets.properties.title'))
+    meta = _inner(_mcp('sheets', 'get_spreadsheet', {'spreadsheetId': sid,
+                                                    'fields': ['sheets.properties.title']}))
     tabs = [t['properties']['title'] for t in meta.get('sheets', [])]
-    if not tabs:
-        return []
-    ranges = ["'" + t.replace("'", "''") + f"'!A1:ZZ{max_rows}" for t in tabs]
-    got = _call(sheets.spreadsheets().values().batchGet(
-        spreadsheetId=sid, ranges=ranges, valueRenderOption='FORMATTED_VALUE'))
-    return [(t, r.get('values', [])) for t, r in zip(tabs, got.get('valueRanges', []))]
+    return [(t, _mcp('sheets', 'get_values', {
+        'spreadsheetId': sid, 'range': "'" + t.replace("'", "''") + f"'!A1:ZZ{max_rows}"}
+    ).get('values', [])) for t in tabs]

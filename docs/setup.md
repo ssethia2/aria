@@ -48,10 +48,10 @@ Long-polling means **no public endpoint, port, or tunnel** — it runs anywhere,
 Aria signs in to Google as an app you own, in a Google Cloud project of your own. It's free, takes about 15 minutes once, and no one else's app ever holds your mail.
 
 1. **Make a project** at [console.cloud.google.com](https://console.cloud.google.com) (any name, e.g. "Aria").
-2. **Turn on the APIs** (APIs & Services → Library): **Gmail API** and **Google Calendar API**; for tables and docs also **Google Sheets API**, **Google Docs API** and **Google Drive API**.
+2. **Turn on the APIs** (APIs & Services → Library): **Gmail API** and **Google Calendar API**; for tables and docs also **Google Sheets API**, **Google Docs API** and **Google Drive API**, and their MCP services: **Google Sheets MCP API**, **Google Docs MCP API** and **Google Drive MCP API** (`sheetsmcp`, `docsmcp`, `drivemcp`.googleapis.com).
 3. **Set up the sign-in screen** (Google Auth Platform, or "OAuth consent screen"): audience **External**, app name "Aria", your email as the support and developer contact. Add your own Gmail address as a **test user**.
 4. **Publish it.** Under Audience, press **Publish app** so it reads *In production*. This matters: while an app is in *Testing*, Google ends its sign-ins after **7 days**, and Aria would lose your mail every week. A published personal app needs no review from Google; at sign-in Google warns that the app isn't verified (it's yours, so continue: **Advanced → Go to Aria**).
-5. **Make the key**: Clients (or Credentials) → Create client → **Desktop app** → download the JSON, save it in the Aria folder as `credentials.json`.
+5. **Make the key**: Clients (or Credentials) → Create client → **Desktop app** → download the JSON, save it in the Aria folder as `credentials.json`. For Sheets and Docs, open the client again and tick **Use this client for an AI-powered agent**: Google's MCP servers reject a client without it (ADR 0013).
 6. **Sign in**: `python3 auth_google.py` opens a browser; the sign-in is saved as `token.json`. For Sheets and Docs, also `python3 auth_google.py --files` (`token_files.json`).
 
 Running Aria on a server? Sign in on your own computer and copy the token files up (see [server.md](server.md)): a server has no browser.
@@ -60,7 +60,7 @@ Running Aria on a server? Sign in on your own computer and copy the token files 
 
 With the Gmail-API path set up (`auth_google.py` requests the calendar scopes too), tell Aria *"set up my calendars"* in chat — it lists your calendars and you pick which is shared. Calendar create/edit/delete then work. (The Google Cloud project must have the **Calendar API** enabled.)
 
-**Sheets and Docs (optional):** enable the **Google Sheets**, **Google Docs** and **Google Drive** APIs in the same Google Cloud project, then run `python3 auth_google.py --files`. It asks Aria to create sheets and docs and change only the ones she made (`drive.file`), and to read, never change, your own Google Docs and Sheets, finding them by name (ADR 0011, 0012). She can't edit, share or delete anything of yours, or open other files in your Drive. The tables she keeps (your job applications, anything you ask her to track) then live in Google Sheets you can open and edit; until you connect, she keeps them locally and moves them over the first time she uses them after.
+**Sheets and Docs (optional):** enable the **Google Sheets**, **Google Docs** and **Google Drive** APIs and their three MCP services in the same Google Cloud project, mark the sign-in client as an AI-powered agent (step 5 above), then run `python3 auth_google.py --files`. Aria reaches them through Google's Workspace MCP servers, as Google asks AI agents to (ADR 0013). It asks Aria to create sheets and docs and change only the ones she made (`drive.file`), and to read, never change, your own Google Docs and Sheets, finding them by name (ADR 0011, 0012). She can't edit, share or delete anything of yours, or open other files in your Drive. The tables she keeps (your job applications, anything you ask her to track) then live in Google Sheets you can open and edit; until you connect, she keeps them locally and moves them over the first time she uses them after.
 
 ## Optional features
 

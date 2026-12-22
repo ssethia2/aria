@@ -18,6 +18,7 @@ Use these when the *why* would otherwise live only in a code comment or someone'
 | [0010](0010-conversations-are-memory.md) | Conversations are memory: every exchange is compacted nightly | Accepted (extends 0002/0008) |
 | [0011](0011-sheets-and-docs-drive-file.md) | Google Sheets and Docs, with drive.file only, on a token of its own | Accepted (reading widened by 0012) |
 | [0012](0012-read-their-own-docs-and-sheets.md) | Reading the user's own Google Docs and Sheets, read-only | Accepted (widens 0011) |
+| [0013](0013-google-files-through-workspace-mcp.md) | Google Sheets, Docs and Drive through Google's Workspace MCP servers | Accepted (transport for 0011/0012) |
 
 ## Writing a new ADR
 

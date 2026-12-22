@@ -35,7 +35,7 @@ Interfaces — `telegram_bot.py` (phone, long-polling), `imessage_bot.py` (iMess
 - **LLM access only via `llm_router.get_llm()`** — never instantiate a provider SDK in a skill (sole exception: `clean_inbox.py`, by design). See ADR 0001.
 - **Gmail access only via `email_manager.get_gmail_service()`**; **sending only via `send_email()`** (allowlist-enforced, fail-safe-empty). Don't widen OAuth scopes — they're deliberately `gmail.modify` + `gmail.send` so Aria *cannot* permanently delete mail. See ADR 0003.
 - **Build paths from `os.path.dirname(__file__)`** — code runs from cron with an unpredictable CWD.
-- **Google Sheets/Docs/Drive only via `skills/google_files.py`** — its own token (`token_files.json`). She writes only the files she created (`drive.file`); she reads his own Docs and Sheets read-only (`documents.readonly`, `spreadsheets.readonly`, `drive.metadata.readonly`). Any wider Drive scope (other file types, or changing his files) needs its own ADR. See ADR 0011 and 0012.
+- **Google Sheets/Docs/Drive only via `skills/google_files.py`** — its own token (`token_files.json`). She writes only the files she created (`drive.file`); she reads his own Docs and Sheets read-only (`documents.readonly`, `spreadsheets.readonly`, `drive.metadata.readonly`). It calls Google's Workspace MCP servers from code, on the no-confirmation endpoint, writing cells as literal text (ADR 0013). Any wider Drive scope (other file types, or changing his files) needs its own ADR. See ADR 0011, 0012 and 0013.
 - **Never commit secrets** — `.env`, `credentials.json`, `token*.json`, `profile.json` are gitignored. Keep them so.
 
 ## Runtime/generated artifacts (gitignored — don't commit)

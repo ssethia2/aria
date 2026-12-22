@@ -216,22 +216,115 @@ class TestGoogleFiles(unittest.TestCase):
             with self.assertRaises(gf.NotConnected):
                 gf._creds()
 
-    def test_googles_failures_become_the_three_callers_handle(self):
-        from googleapiclient.errors import HttpError
-        for status, kind in ((404, gf.Gone), (403, gf.NotConnected), (503, gf.Unavailable)):
-            req = MagicMock()
-            req.execute.side_effect = HttpError(MagicMock(status=status), b"{}")
-            with self.assertRaises(kind):
-                gf._call(req)
+    def _reply(self, status=200, body=None, kind="application/json", text=None):
+        r = MagicMock(status_code=status, headers={"content-type": kind})
+        r.json.return_value = body or {}
+        r.text = text if text is not None else ""
+        return r
 
-    def test_every_write_is_raw(self):
-        service = MagicMock()
-        with patch.object(gf, "_service", return_value=service):
-            gf.append_rows("s", [["=1+1"]])
+    def _post(self, *replies):
+        creds = MagicMock(token="t")
+        return (patch.object(gf, "_creds", return_value=creds),
+                patch("requests.post", side_effect=list(replies)))
+
+    def _call(self, *replies):
+        a, b = self._post(*replies)
+        with a, b as post:
+            try:
+                return gf._mcp("docs", "read_doc", {"documentId": "d"}), post
+            except Exception as e:                          # noqa: BLE001
+                return e, post
+
+    def test_googles_failures_become_the_three_callers_handle(self):
+        def tool_error(text):
+            return self._reply(body={"result": {"isError": True, "content": [{"type": "text", "text": text}]}})
+        cases = [(self._reply(401), gf.NotConnected),
+                 (tool_error("Document not found or unavailable."), gf.Gone),
+                 (tool_error("Item not found: abc."), gf.Gone),
+                 (tool_error("Request had insufficient authentication scopes."), gf.NotConnected),
+                 (tool_error("Unable to parse range: 'X'!A1"), gf.Unavailable),
+                 (self._reply(400, {"error": {"code": -32021, "message": "requires user confirmation"}}),
+                  gf.Unavailable)]
+        for reply, kind in cases:
+            got, _ = self._call(reply)
+            self.assertIsInstance(got, kind, reply.json.return_value)
+
+    def test_google_not_answering_is_retried_once(self):
+        ok = self._reply(body={"result": {"structuredContent": {"content": {"title": "T"}}}})
+        got, post = self._call(self._reply(503), ok)
+        self.assertEqual(got, {"content": {"title": "T"}})
+        self.assertEqual(post.call_count, 2)
+        got, post = self._call(self._reply(503), self._reply(503))
+        self.assertIsInstance(got, gf.Unavailable)
+
+    def test_a_call_is_one_tool_call_with_the_token_on_the_no_confirmation_endpoint(self):
+        ok = self._reply(kind="text/event-stream",
+                         text='event: message\ndata: {"result": {"content": [{"type": "text", "text": "{\\"a\\": 1}"}]}}\n')
+        got, post = self._call(ok)
+        self.assertEqual(got, {"a": 1})                     # a server-sent event, text content
+        url, kw = post.call_args.args[0], post.call_args.kwargs
+        self.assertEqual(url, "https://docsmcp.googleapis.com/mcp/v1self")
+        self.assertEqual(kw["headers"]["Authorization"], "Bearer t")
+        self.assertEqual(kw["json"]["method"], "tools/call")
+        self.assertEqual(kw["json"]["params"], {"name": "read_doc", "arguments": {"documentId": "d"}})
+
+    def _fake_mcp(self, calls, rows=None):
+        def mcp(product, tool, args):
+            calls.append((product, tool, args))
+            if tool == "create_file":
+                return {"id": "new1"}
+            if tool == "get_spreadsheet":
+                return {"content": {"sheets": [{"properties": {"sheetId": 7, "gridProperties": {"rowCount": 1000}}}]}}
+            if tool == "get_values":
+                return {"values": rows or []}
+            return {}
+        return patch.object(gf, "_mcp", side_effect=mcp)
+
+    def test_every_write_is_literal_text(self):
+        calls = []
+        with self._fake_mcp(calls):
+            gf.create_sheet("Gifts", ["Name", "=Idea"], {"Name": ["a"]})
+            gf.append_rows("s", [["=1+1", ""]])
             gf.set_cells("s", [(2, 1, "=2+2")])
-        values = service.spreadsheets.return_value.values.return_value
-        self.assertEqual(values.append.call_args.kwargs["valueInputOption"], "RAW")
-        self.assertEqual(values.batchUpdate.call_args.kwargs["body"]["valueInputOption"], "RAW")
+        tools = {t for _, t, _ in calls}
+        self.assertFalse(tools & {"update_values", "append_values", "update_formulas"})  # they parse
+        cells = [c for _, t, a in calls if t == "update_spreadsheet" for r in a["requests"]
+                 for k in ("updateCells", "appendCells") if k in r
+                 for row in r[k]["rows"] for c in row["values"]]
+        self.assertIn({"userEnteredValue": {"stringValue": "=1+1"}}, cells)
+        self.assertIn({"userEnteredValue": {"stringValue": "=2+2"}}, cells)
+        self.assertIn({"userEnteredValue": {"stringValue": "=Idea"}}, cells)
+        self.assertIn({}, cells)                            # an empty value clears, not ""
+        self.assertFalse([c for c in cells if "formulaValue" in c.get("userEnteredValue", {})])
+
+    def test_removing_rows_moves_the_rows_below_up_from_the_bottom(self):
+        calls = []
+        with self._fake_mcp(calls):
+            gf.delete_rows("s", [3, 5, 3])
+        reqs = [r for _, t, a in calls if t == "update_spreadsheet" for r in a["requests"]]
+        self.assertEqual([r["cutPaste"]["destination"]["rowIndex"] for r in reqs], [4, 2])
+        self.assertEqual(reqs[0]["cutPaste"]["source"],
+                         {"sheetId": 7, "startRowIndex": 5, "endRowIndex": 1000})
+
+    def test_nothing_here_can_trash_share_or_delete(self):
+        # Google's confirmation-only tools, and structural deletes: not one is ever asked for.
+        with open(gf.__file__) as f:
+            src = f.read()
+        for word in ("trash_file", "share_file", "deleteDimension", "deleteSheet", "deleteRange",
+                     "update_file", "/mcp/v1'"):
+            self.assertNotIn(word, src)
+
+    def test_a_doc_with_tabs_reads_every_tab(self):
+        para = lambda t: {"paragraph": {"elements": [{"textRun": {"content": t}}]}}
+        doc = {"content": {"tabs": [
+            {"tabProperties": {"title": "Plan"}, "documentTab": {"body": {"content": [para("One\n")]}},
+             "childTabs": [{"tabProperties": {"title": "Notes"},
+                            "documentTab": {"body": {"content": [para("Two\n")]}}}]}]}}
+        with patch.object(gf, "_mcp", return_value=doc):
+            self.assertEqual(gf.read_doc("d"), "## Plan\nOne\n\n## Notes\nTwo")
+        doc["content"]["tabs"][0].pop("childTabs")
+        with patch.object(gf, "_mcp", return_value=doc):
+            self.assertEqual(gf.read_doc("d"), "One")
 
     def test_a_docs_text_is_read_with_its_tables(self):
         content = [{"paragraph": {"elements": [{"textRun": {"content": "Prep for Acme\n"}}]}},
@@ -279,31 +372,31 @@ class TestReadingTheirOwn(unittest.TestCase):
         self.assertNotIn("scopes", load.call_args.kwargs)
 
     def test_finding_by_name_asks_for_docs_and_sheets_and_escapes_quotes(self):
-        service = MagicMock()
-        service.files.return_value.list.return_value.execute.return_value = {"files": [
-            {"id": "d1", "name": "Kim's resume", "mimeType": gf.DOC,
-             "modifiedTime": "2026-11-02T10:00:00Z", "webViewLink": "https://docs.example/d1"}]}
-        with patch.object(gf, "_service", return_value=service):
+        found = {"files": [{"id": "d1", "title": "Kim's resume", "mimeType": gf.DOC,
+                            "modifiedTime": "2026-11-02T10:00:00Z", "viewUrl": "https://docs.example/d1"}]}
+        with patch.object(gf, "_mcp", return_value=found) as mcp:
             hits = gf.find("Kim's resume")
-        q = service.files.return_value.list.call_args.kwargs["q"]
-        self.assertIn("name contains 'Kim\\'s resume'", q)
+        product, tool, args = mcp.call_args.args
+        self.assertEqual((product, tool), ("drive", "search_files"))
+        q = args["query"]
+        self.assertIn("title contains 'Kim\\'s resume'", q)
         self.assertIn(gf.DOC, q)
         self.assertIn(gf.SHEET, q)
         self.assertIn("trashed = false", q)
+        self.assertTrue(args["excludeContentSnippets"])
         self.assertEqual(hits, [{"id": "d1", "name": "Kim's resume", "kind": "doc",
                                  "url": "https://docs.example/d1", "modified": "2026-11-02"}])
 
     def test_a_workbook_is_read_tab_by_tab(self):
-        service = MagicMock()
-        sheets = service.spreadsheets.return_value
-        sheets.get.return_value.execute.return_value = {"sheets": [
-            {"properties": {"title": "2026"}}, {"properties": {"title": "Sam's trip"}}]}
-        sheets.values.return_value.batchGet.return_value.execute.return_value = {"valueRanges": [
-            {"values": [["Month", "Travel"], ["Jan", "420"]]}, {}]}
-        with patch.object(gf, "_service", return_value=service):
+        def mcp(product, tool, args):
+            if tool == "get_spreadsheet":
+                return {"content": {"sheets": [{"properties": {"title": "2026"}},
+                                               {"properties": {"title": "Sam's trip"}}]}}
+            return {"values": [["Month", "Travel"], ["Jan", "420"]]} if args["range"].startswith("'2026'") else {}
+        with patch.object(gf, "_mcp", side_effect=mcp) as m:
             tabs = gf.read_workbook("s1", max_rows=50)
         self.assertEqual(tabs, [("2026", [["Month", "Travel"], ["Jan", "420"]]), ("Sam's trip", [])])
-        ranges = sheets.values.return_value.batchGet.call_args.kwargs["ranges"]
+        ranges = [c.args[2]["range"] for c in m.call_args_list if c.args[1] == "get_values"]
         self.assertEqual(ranges, ["'2026'!A1:ZZ50", "'Sam''s trip'!A1:ZZ50"])
 
 
