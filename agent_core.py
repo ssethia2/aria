@@ -17,7 +17,7 @@ model call via dynamic_prompt middleware — never stored in checkpointed state.
 """
 import os
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Union
 
 from langchain_core.tools import tool
@@ -664,8 +664,14 @@ def _fresh_system_prompt(request: ModelRequest) -> SystemMessage:
 
 @dynamic_prompt
 def _plain_system_prompt(request: ModelRequest) -> str:
-    """The same prompt without Anthropic's cache markers, which other hosts may refuse."""
-    return "\n\n".join(block["text"] for block in build_system_message().content)
+    """The same prompt without Anthropic's cache markers, which other hosts may refuse, and
+    with the coming days spelled out: smaller models count weekdays wrong (Gemma 4 put
+    "Thursday" on Friday's date every time)."""
+    today = datetime.now()
+    days = ", ".join(f"{today + timedelta(days=n):%A %Y-%m-%d}" for n in range(15))
+    return ("\n\n".join(block["text"] for block in build_system_message().content)
+            + f"\n\nRead dates off this list, don't work them out. Today, then the days after "
+              f"it: {days}.")
 
 
 def open_checkpointer() -> SqliteSaver:

@@ -345,6 +345,7 @@ class TestOnAnOpenModel(unittest.TestCase):
             r = H.run_scenario(sc, "env", 0, date(2026, 12, 3), open_model="tinfoil/x")
         self.assertEqual((r["brain"], r["turns"][0]["reply"]), ("tinfoil/x", "Hi!"))
         self.assertIsInstance(seen[0][0].content, str)      # no Anthropic cache markers
+        self.assertIn(f"{date.today():%A %Y-%m-%d}, ", seen[0][0].content)   # the days, spelled out
 
 
 class TestRegressionHistory(unittest.TestCase):

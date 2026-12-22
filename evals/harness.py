@@ -680,6 +680,9 @@ def main(argv=None) -> int:
                else "OPENROUTER_API_KEY")
         if not os.getenv(key):
             ap.error(f"--on {args.open_model} needs {key} in .env")
+        # The fast path is Claude's and is off here, so what tests it can't pass.
+        scenarios = [s for s in scenarios if not any(
+            (t.get("expect") or {}).get("path") == "quick" for t in s.get("turns", []))]
     if args.only:
         q = args.only.lower()
         scenarios = [s for s in scenarios if q in s["id"].lower() or q in s["area"].lower()]
