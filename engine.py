@@ -1124,7 +1124,8 @@ do (draft it, look something up, block time). Two to five short lines; no greeti
 stock opener ("Quick one", "Heads up"), no sign-off.
 
 The calendar event is the source of truth for WHEN it is and WHERE to join: emails can
-carry old or cancelled versions, so never give a time or join link that contradicts it.
+carry old or cancelled versions, so never give a time or join link that contradicts it. When an
+email's link differs, write out the event's own link rather than telling the user to go find it.
 
 The user's standing rules — follow them; they override everything here:
 {rules}
@@ -1247,8 +1248,11 @@ A commitment is DONE only when the evidence shows THAT commitment complete:
 - a "schedule / book / set up X" item: the event is on the user's calendar, or a confirmation of
   the booking arrived;
 - a "waiting on X" item (kind waiting_on) is X's move, not the user's: it is done when X has
-  written back on that matter since it was tracked (cite the message RECEIVED from X).
-  The user's own follow-up does not settle it;
+  SENT the very thing the user is waiting for (the answer, the document, the dates) since it was
+  tracked (cite the message RECEIVED from X). Hearing from X is not enough: a message that puts it
+  off ("I'll confirm closer to the date", "let me check and tell you"), asks the user something
+  back, or is about something else leaves the user still waiting. Neither does the user's own
+  follow-up settle it;
 - any other item: the user says the user did it in a sent email, a confirmation of it arrived, or the
   next stage happened that can't happen until it's done.
 A reply owed to one person is not settled by something arranged with someone else at the
@@ -1746,10 +1750,12 @@ class ReflectionMonitor(Monitor):
 
     PROMPT = """You are Aria reflecting on the day to get better at helping this user. Below is
 today's working memory — things they told you and actions you took. Identify up to TWO DURABLE
-behavioral rules worth adopting GOING FORWARD: a recurring preference, a correction they made,
-or a pattern worth codifying (e.g. "always send the news as an email, never a chat", "default
-reminders to 9am"). Default HARD to none — only a rule that is clearly useful, GENERAL (not a
-one-off), and that the user would plausibly want standing. Do NOT duplicate an existing rule.
+behavioral rules worth adopting GOING FORWARD: a correction they made to how you work, or a
+preference about how you work that they stated as lasting (e.g. "always send the news as an email,
+never a chat", "default reminders to 9am"). Default HARD to none: most days teach none.
+Not a rule: a one-off request ("move today's reminder to 3"), a fact about their life, plans or
+tastes (your memory already keeps those), your own actions, or your guess at what might help.
+Do NOT duplicate an existing rule, in any wording.
 
 EXISTING STANDING RULES (don't duplicate):
 {existing}
@@ -1758,7 +1764,17 @@ TODAY'S WORKING MEMORY:
 {context}
 
 Return ONLY JSON (no markdown):
-{{"suggestions": ["<imperative rule sentence>"]}}  (use [] if nothing is worth proposing)"""
+{{"suggestions": [{{"rule": "<imperative rule sentence>", "said": "<the line of today's working memory where the user asked for it, copied exactly>"}}]}}  (use [] if nothing is worth proposing)"""
+
+    @staticmethod
+    def _asked_for(said, context: str) -> bool:
+        """The quoted line is really in the day's memory, and is the user's, not a log of what
+        Aria did. An open model offered a rule from its own guess on most evenings."""
+        import memory
+        said = _plain(said or "")
+        return len(said) >= 12 and any(
+            said in _plain(line) for line in context.splitlines()
+            if not line.lstrip("- ").startswith(memory.ACTION_LOG_PREFIX))
 
     def __init__(self, interval_seconds=3600, now_fn=None):
         super().__init__(name="reflection", interval_seconds=interval_seconds)
@@ -1810,9 +1826,13 @@ Return ONLY JSON (no markdown):
         if state.get("week") != week:
             state["week"], state["week_count"] = week, 0
         out = []
-        for rule in (verdict.get("suggestions") or [])[:1]:
-            rule = (rule or "").strip()
+        for item in (verdict.get("suggestions") or [])[:1]:
+            rule, said = ((str(item.get("rule") or "").strip(), item.get("said"))
+                          if isinstance(item, dict) else (str(item or "").strip(), None))
             if not rule or state.get("week_count", 0) >= 2:
+                continue
+            if not self._asked_for(said, context):
+                _note("reflection", f"didn't suggest {rule!r}: nothing the user said today asks for it")
                 continue
             # Dedup against BOTH the adopted registry and prior proposals — by word overlap,
             # not exact match, so a paraphrase of last week's suggestion doesn't re-fire

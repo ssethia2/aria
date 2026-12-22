@@ -1161,7 +1161,8 @@ class TestReflectionMonitor(unittest.TestCase):
         with patch.object(ReflectionMonitor, '_todays_memory',
                           return_value="User: always email the news, don't chat it."), \
              patch('instructions.render_for_prompt', return_value=""), \
-             self._llm('{"suggestions": ["Always send the news as an email, never a chat."]}'):
+             self._llm(json.dumps({"suggestions": [{"rule": "Always send the news as an email, never a chat.",
+                                                    "said": "always email the news, don't chat it"}]})):
             notes = mon.check({})
         self.assertEqual(len(notes), 1)
         self.assertIn("standing rule", notes[0].text.lower())
@@ -1191,11 +1192,23 @@ class TestReflectionMonitor(unittest.TestCase):
         from engine import ReflectionMonitor
         mon = ReflectionMonitor(now_fn=self._evening)
         rule = "Always send the news as an email, never a chat."
-        with patch.object(ReflectionMonitor, '_todays_memory', return_value="x"), \
+        said = "The user wants the news emailed."
+        with patch.object(ReflectionMonitor, '_todays_memory', return_value=said), \
              patch('instructions.render_for_prompt', return_value=""), \
-             self._llm('{"suggestions": ["%s"]}' % rule):
+             self._llm(json.dumps({"suggestions": [{"rule": rule, "said": said}]})):
             notes = mon.check({"recent": [rule]})
         self.assertEqual(notes, [])
+
+    def test_a_rule_the_user_never_asked_for_is_not_offered(self):
+        from engine import ReflectionMonitor
+        day = ("The user is flying to Lisbon on Friday.\n"
+               "[Aria proactive action 12:30] Reminded them to call the pharmacy")
+        for said in ("The user wants flights checked in early", None, "",
+                     "Reminded them to call the pharmacy"):
+            with patch.object(ReflectionMonitor, '_todays_memory', return_value=day), \
+                 patch('instructions.render_for_prompt', return_value=""), \
+                 self._llm(json.dumps({"suggestions": [{"rule": "Check in to flights early.", "said": said}]})):
+                self.assertEqual(ReflectionMonitor(now_fn=self._evening).check({}), [], said)
 
 
 class TestWeeklyReflectionMonitor(unittest.TestCase):

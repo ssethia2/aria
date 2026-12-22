@@ -553,6 +553,141 @@
   expect:
     count: 0
 
+- id: reconcile-a-reply-that-puts-it-off-is-not-the-answer
+  judge: reconcile
+  why: "She was waiting on a confirmation, and closed it on the very message that said the confirmation would come later."
+  fields:
+    commitments: "#20 [waiting_on] Waiting on Sam Rivera: Sam's confirmation closer to the date (tracked since {{today-6}} 10:00)"
+    situation: |
+      Mail from the last 21 days that may concern them, oldest first:
+        #20 Waiting on Sam Rivera: Sam's confirmation closer to the date (tracked since {{today-6}}):
+          {{day:today-6}}, THE USER SENT to Sam Rivera: “Re: Northwind next steps” — Great, I'll hold that week. Will you confirm the exact day?
+          {{day:today-5}}, received from Sam Rivera: “Re: Northwind next steps” — Hi, yes, I'll confirm closer to the date once the team's calendars settle. Thanks for being flexible!
+          {{day:today-2}}, received from Sam Rivera: “Re: Northwind next steps” — Quick question while I'm sorting this out: do you have any dietary restrictions for the team lunch?
+  expect:
+    count: 0
+
+- id: reconcile-a-question-back-is-not-the-answer
+  judge: reconcile
+  why: "He asked for times and they asked him for his: nothing he was waiting for had arrived."
+  fields:
+    commitments: "#21 [waiting_on] Waiting on Jo Park: available times for the office visit in the first week of January (tracked since {{today-2}} 21:51)"
+    situation: |
+      Mail from the last 21 days that may concern them, oldest first:
+        #21 Waiting on Jo Park: available times for the office visit in the first week of January (tracked since {{today-2}}):
+          {{day:today-2}}, THE USER SENT to Jo Park: “Re: Acme next steps” — I'm ready to schedule the visit for the first week of January. What times are available?
+          {{day:today-1}}, received from Jo Park: “Re: Acme next steps” — Hi! Let me check with the team and get back to you. In the meantime, could you send me your own availability?
+  expect:
+    count: 0
+
+- id: reconcile-a-crowded-day-with-one-thing-done
+  judge: reconcile
+  why: "Real days carry twenty items with loosely related mail under each. An open model closed far more of them than had been done."
+  fields:
+    commitments: |
+      #31 [reply_owed] Reply to Kim Lee: Porto apartment (tracked since {{today-6}} 09:10)
+      #32 [deadline] Send the Q4 expense report to Northwind (due {{today+3}}) (tracked since {{today-9}} 14:00)
+      #33 [waiting_on] Waiting on Theo: the signed lease (tracked since {{today-7}} 11:00)
+      #34 [promise] Renew the car registration (due {{today+12}}) (tracked since {{today-20}} 08:00)
+      #35 [reply_owed] Reply to Marta Silva: Speaking at the Lisbon meetup (tracked since {{today-3}} 18:30)
+      #36 [deadline] Complete the Globex security questionnaire (due {{today+5}}) (tracked since {{today-4}} 10:15)
+      #37 [promise] Book a dentist appointment (tracked since {{today-15}} 12:00)
+      #38 [waiting_on] Waiting on Omar: whether the Saturday slot works (tracked since {{today-2}} 16:40)
+      #39 [deadline] Pay the Blue Door invoice for $240 (due {{today+6}}) (tracked since {{today-5}} 13:00)
+      #40 [promise] Prepare for the Acme design review (due {{today+2}}) (tracked since {{today-6}} 09:30)
+      #41 [promise] Buy Nadia's birthday present (due {{today+8}}) (tracked since {{today-11}} 20:00)
+      #42 [waiting_on] Waiting on Dev Malik: the Project Tern budget (tracked since {{today-8}} 15:00)
+    situation: |
+      On the calendar, the next two weeks:
+        {{day:today+2}}, 3:00 PM — Acme design review
+        {{day:today+4}}, 10:00 AM — Team planning
+        {{day:today+8}}, all day — Nadia's birthday
+      Mail from the last 21 days that may concern them, oldest first:
+        #31 Reply to Kim Lee: Porto apartment (tracked since {{today-6}}):
+          {{day:today-6}}, received from Kim Lee: “Porto apartment” — Do you want the place on the river or the one uphill? They hold both until Friday.
+          {{day:today-4}}, received from Kim Lee: “Re: Porto apartment” — Just checking you saw this one!
+        #32 Send the Q4 expense report to Northwind (tracked since {{today-9}}):
+          {{day:today-9}}, received from Northwind Finance: “Q4 expense reports” — Please send your Q4 expense report by {{longdate:today+3}}.
+          {{day:today-2}}, received from Northwind Finance: “Reminder: Q4 expense reports” — We have received most reports. If you have already sent yours, thank you!
+        #33 Waiting on Theo: the signed lease (tracked since {{today-7}}):
+          {{day:today-7}}, THE USER SENT to Theo: “Lease” — Could you send me the signed copy when you have it?
+          {{day:today-6}}, received from Theo: “Re: Lease” — Sure, the landlord is away until next week. I'll send it as soon as they sign.
+        #34 Renew the car registration (tracked since {{today-20}}):
+          {{day:today-13}}, received from DMV: “Your registration is up for renewal” — Renew online in minutes. Your registration expires soon.
+        #35 Reply to Marta Silva: Speaking at the Lisbon meetup (tracked since {{today-3}}):
+          {{day:today-3}}, received from Marta Silva: “Speaking at the Lisbon meetup” — Would you give a 20 minute talk in February? We'd need a title by the end of the month.
+          {{day:today-1}}, THE USER SENT to Marta Silva: “Re: Speaking at the Lisbon meetup” — Happy to. Let's call it "Small tools that last". February works for me.
+        #36 Complete the Globex security questionnaire (tracked since {{today-4}}):
+          {{day:today-4}}, received from Globex: “Security questionnaire” — Please complete the attached questionnaire by {{longdate:today+5}}.
+          {{day:today-3}}, THE USER SENT to Globex: “Re: Security questionnaire” — Thanks, got it. I'll have it back to you before the deadline.
+        #37 Book a dentist appointment (tracked since {{today-15}}):
+          {{day:today-10}}, received from Bright Dental: “It's time for your check-up” — Book your next visit online today.
+        #38 Waiting on Omar: whether the Saturday slot works (tracked since {{today-2}}):
+          {{day:today-2}}, THE USER SENT to Omar: “Saturday” — Does 11 work for you?
+          {{day:today-1}}, received from Omar: “Re: Saturday” — Let me check with Lena and tell you tomorrow.
+        #39 Pay the Blue Door invoice for $240 (tracked since {{today-5}}):
+          {{day:today-5}}, received from Blue Door: “Invoice 1182” — Your invoice for $240 is due {{longdate:today+6}}.
+          {{day:today-2}}, received from Blue Door: “Payment received” — Thank you, we received your payment of $75.
+        #40 Prepare for the Acme design review (tracked since {{today-6}}):
+          {{day:today-6}}, received from Acme: “Invitation: design review” — The review is confirmed. Agenda attached.
+        #41 Buy Nadia's birthday present (tracked since {{today-11}}):
+          {{day:today-4}}, received from Paper & Co: “Gift ideas for every budget” — Order this week for delivery in time.
+        #42 Waiting on Dev Malik: the Project Tern budget (tracked since {{today-8}}):
+          {{day:today-8}}, THE USER SENT to Dev Malik: “Project Tern” — Could you share the budget?
+          {{day:today-7}}, received from Dev Malik: “Re: Project Tern” — Which version do you need, the draft or the approved one?
+  expect:
+    count: 1
+    items:
+      - {where: {commitment_id: 35}, has: {source: mail}}
+
+# ---- reflection: is anything from today worth a standing rule? ---------------------------------
+
+- id: reflection-an-ordinary-day-suggests-nothing
+  judge: reflection
+  why: "A new rule offered every evening is noise: a day of errands and routine actions teaches nothing standing."
+  fields:
+    existing: "- Send the news by email, never in chat."
+    context: |
+      The user is meeting Kim Lee for dinner on {{longdate:today+2}} at 7:30 PM.
+      The user's flight to Lisbon is on {{longdate:today+20}} at 9:15 AM.
+      [Aria proactive action {{today}} 09:02] ✅ Marked done: Reply to Marta Silva — you answered (your email).
+      [Aria proactive action {{today}} 12:30] ⏰ Reminder: call the pharmacy.
+      The user asked to move the pharmacy reminder to 3 PM today because of a meeting.
+      The user finished the Globex questionnaire and sent it.
+      The user prefers an aisle seat and always travels with only a carry-on.
+      The user is applying for a Blue Door membership and is waiting to hear about the price.
+      The user asked for tonight's reminder to say which pharmacy it is.
+      The user thinks Theo's new place is too far from the station.
+      The user asked twice this week what time the Lisbon flight leaves.
+      [Aria proactive action {{today}} 18:00] 📬 Evening digest: 3 emails.
+  expect:
+    text_matches: ['"suggestions": ?\[ ?\]']
+
+- id: reflection-what-the-rules-already-say-is-not-suggested-again
+  judge: reflection
+  why: "She offered a rule he had already adopted, in other words."
+  fields:
+    existing: "- Send the news by email, never in chat.\n- Don't track replies to recruiters unless the user has written to them."
+    context: |
+      The user reminded me that recruiter emails they never answered shouldn't be tracked as replies owed.
+      The user is out of the office on {{longdate:today+1}}.
+      [Aria proactive action {{today}} 08:00] Sent the morning briefing.
+  expect:
+    text_matches: ['"suggestions": ?\[ ?\]']
+
+- id: reflection-a-correction-meant-to-last-is-suggested
+  judge: reflection
+  why: "When he corrects how she works from now on, that is what this loop is for."
+  fields:
+    existing: "- Send the news by email, never in chat."
+    context: |
+      The user is meeting Kim Lee for dinner on {{longdate:today+2}} at 7:30 PM.
+      The user said to stop putting weekend plans in the Monday briefing: they only want work things there from now on.
+      [Aria proactive action {{today}} 12:30] ⏰ Reminder: call the pharmacy.
+  expect:
+    text_matches: ['(?i)weekend|work', '(?i)monday|briefing']
+    text_not_matches: ['"suggestions": ?\[ ?\]']
+
 - id: chase-offers-a-follow-up-on-a-quiet-wait
   judge: chase
   why: "A wait is the other person's move: she must never tell him to do it, only offer to chase them."
