@@ -408,9 +408,8 @@ class SubscriptionBrain:
 
         # The SDK MERGES its env option over the parent environment (verified live:
         # apiKeySource=ANTHROPIC_API_KEY leaked through _clean_env alone), so the key must
-        # be absent from the PROCESS env while the CLI spawns. Pop + restore. The narrow
-        # window can make a concurrent engine LLM init skip its Anthropic link for one
-        # call (falls through to its next provider) — non-fatal by design.
+        # be absent from the PROCESS env while the CLI spawns. Pop + restore. A
+        # background judge asking meanwhile still has its key: llm_router keeps its own copy.
         global _held_key
         key = os.environ.pop("ANTHROPIC_API_KEY", None)
         if key is not None:

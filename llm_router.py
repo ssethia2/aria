@@ -42,9 +42,16 @@ _THINKING = {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "
 _BETAS = ["thinking-binding-controls-2026-08-01"]
 
 
+# A subscription chat turn takes the key out of the environment while it runs (brain_sdk), so
+# a background judge that built its model in that moment had none and fell to Gemini. The key
+# is read once, here, and handed to the model.
+_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+
+
 def _claude(model, effort):
+    key = os.getenv("ANTHROPIC_API_KEY") or _API_KEY
     return ChatAnthropic(model=model, max_tokens=16000, effort=effort,
-                         thinking=_THINKING, betas=_BETAS)
+                         thinking=_THINKING, betas=_BETAS, **({"api_key": key} if key else {}))
 
 
 def _opus(t):

@@ -71,6 +71,16 @@ class TestLineup(unittest.TestCase):
             self.assertIn("thinking-binding-controls-2026-08-01", m.betas)
 
 
+class TestKeyDuringAChatTurn(unittest.TestCase):
+    def test_a_background_model_has_its_key_while_chat_holds_it_out_of_the_env(self):
+        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+        with patch.object(llm_router, "_API_KEY", "sk-kept"), patch.dict(os.environ, env, clear=True):
+            for build in (llm_router._sonnet, llm_router._opus, llm_router._haiku):
+                m = build(0)
+                self.assertEqual(m._client.api_key, "sk-kept")      # what a request would carry
+            self.assertNotIn("ANTHROPIC_API_KEY", os.environ)       # and chat stays off the API
+
+
 class TestOpenModel(unittest.TestCase):
     def test_it_goes_only_to_hosts_that_keep_nothing_and_has_no_fallback(self):
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "k"}):
