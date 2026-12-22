@@ -438,6 +438,38 @@
       - {where: {id: m1}, has: {needs_reply: false}}
     text_matches: ['"date": ?"{{today+4}}"', "complete it by"]
 
+- id: screen-a-payment-that-goes-out-by-itself
+  judge: email-screen
+  why: "Auto-pay needs nothing from him: it gets a line in the briefing, never an item he has to carry."
+  fields:
+    emails:
+      - id: m1
+        sender: "Northwind Bank <alerts@northwind.example>"
+        subject: "Your Northwind Everyday automatic payment is scheduled"
+        snippet: "Your automatic payment of $19.25 is scheduled for {{longdate:today+4}}."
+        text: "Your automatic payment of $19.25 is scheduled for {{longdate:today+4}}. Please make sure your bank account has enough funds."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {needs_reply: false}}
+    text_matches: ['"date": ?"{{today+4}}"', '"automatic": ?true']
+
+- id: screen-a-bill-he-has-to-pay
+  judge: email-screen
+  why: "A bill nobody pays for him must stay his to do, though the email advertises auto-pay."
+  fields:
+    emails:
+      - id: m1
+        sender: "Globex Energy <billing@globex.example>"
+        subject: "Your Globex bill is ready"
+        snippet: "Your bill of $84.10 is ready. Payment is due {{longdate:today+9}}."
+        text: "Your bill of $84.10 is ready. Payment is due {{longdate:today+9}}. Pay online or by phone. Tired of remembering? Enroll in AutoPay and never miss a due date."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {needs_reply: false}}
+    text_matches: ['"date": ?"{{today+9}}"', '"automatic": ?false']
+
 - id: screen-invents-no-deadline
   judge: email-screen
   why: "She once put made-up due dates on replies and presented them as real. No stated date means no date."

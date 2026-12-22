@@ -219,6 +219,30 @@ def _other_payment(what: str, who: str, due, c: dict) -> bool:
     return bool(payee and other and not payee & other)
 
 
+def _keep_automatic(state: dict, who: str, due: str, email: dict, now: datetime):
+    """A payment that goes out by itself is nothing for the user to do, so it never becomes a
+    commitment: the briefing says a line about it when it is due (automatic_payments)."""
+    text = f"{email['subject']} {email.get('snippet', '')} {email.get('text') or ''}"
+    named = {round(float(m.group(1).replace(",", "")), 2): m.group(0).strip()
+             for m in _AMOUNT.finditer(text)}
+    amount = next(iter(named.values())) if len(named) == 1 else ""    # two amounts: don't guess
+    kept = [p for p in state.get("automatic", []) if p["due"] >= now.strftime('%Y-%m-%d')
+            and not (p["who"] == who and p["due"] == due and (p["amount"] == amount
+                                                              or not (p["amount"] and amount)))]
+    state["automatic"] = kept + [{"who": who, "due": due, "amount": amount}]
+
+
+def automatic_payments(now: datetime = None) -> list:
+    """Lines for the briefing: what goes out by itself today or tomorrow."""
+    now = now or datetime.now()
+    days = {(now + timedelta(days=n)).strftime('%Y-%m-%d'): word
+            for n, word in enumerate(("today", "tomorrow"))}
+    kept = load_state().get("email-digest", {}).get("automatic", [])
+    return [f"💳 {p['who']}{' takes ' + p['amount'] if p['amount'] else ' payment goes out'} "
+            f"{days[p['due']]} (automatic)"
+            for p in sorted(kept, key=lambda p: p["due"]) if p["due"] in days]
+
+
 def _shows_payment(c: dict, subject: str, snippet: str, sent: bool) -> bool:
     """Whether this mail can close a payment item that names its amount: a notice has to name
     the same amount, and the user's own words only mustn't name another."""
@@ -456,6 +480,9 @@ expires on the 20th", "payment due March 3"). Work a weekday or "tomorrow" out f
 Otherwise null: never estimate a date the email doesn't state. Not a deadline: a sale or
 promotion ending, a delivery estimate, the time of a meeting or event (that is the user's
 calendar's job), or anything already among the user's open commitments.
+automatic = TRUE only when that date is a payment the email says will be taken by itself (auto-pay
+is on, or it is scheduled to be charged or withdrawn): give its date, though the user has nothing
+to do. A bill the user has to pay is false, even when the email offers to turn auto-pay on.
 
 Today: {today}
 
@@ -477,7 +504,7 @@ Never cite "standing rules" or rule numbers, and never call something ignorable 
 of a rule that doesn't say so.
 
 Return ONLY a raw JSON array (no markdown), one object per flagged email:
-[{{"id": "<email id>", "reason": "<one short sentence; say if it may need a reply>", "needs_reply": true/false, "alert_now": true/false, "deadline": null or {{"date": "YYYY-MM-DD", "quote": "<the words in the email that state it, copied exactly>", "what": "<what the user must do by then, a few words, e.g. 'Complete the Acme assessment'>"}}}}]
+[{{"id": "<email id>", "reason": "<one short sentence; say if it may need a reply>", "needs_reply": true/false, "alert_now": true/false, "deadline": null or {{"date": "YYYY-MM-DD", "quote": "<the words in the email that state it, copied exactly>", "what": "<what the user must do by then, a few words, e.g. 'Complete the Acme assessment'>", "automatic": true/false}}}}]
 Return [] if nothing qualifies — that should be the common case."""
 
     DIGEST_HOUR = 18  # evening flush; the 08:00 briefing covers the morning side
@@ -913,6 +940,12 @@ Return [] if none."""
                     _note("email-screen", f"no new item for {email['subject']!r}: already "
                                           f"tracking a reply on this thread (#{existing['id']})")
                 converted.append(email['id'])
+            elif (due and claim.get('automatic') is True
+                  and _PAYMENT.search(f"{what} {email['subject']} {email.get('snippet', '')}")):
+                sender_name = email['sender'].split('<')[0].strip(' "') or email['sender']
+                _keep_automatic(state, sender_name, due, email, self.now_fn())
+                _note("email-screen", f"not tracking {email['subject']!r}: the payment on {due} "
+                                      f"goes out by itself; the briefing will mention it")
             elif due and what and email['id'] not in converted:
                 # Not a reply, but the email gives the user something to do by a date: track it,
                 # softly (source 'email'), unless the user is already tracking it themselves.

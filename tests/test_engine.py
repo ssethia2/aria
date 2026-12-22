@@ -652,6 +652,43 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         self.assertEqual(kwargs["description"], "Complete the Acme assessment")
         self.assertEqual(state["pending_digest"][0]["tag"], "tracking as #9, due Tue Nov 3")
 
+    def _payment(self, snippet, automatic):
+        return self._screen_dated(snippet, [{
+            "id": "m1", "reason": "a payment", "needs_reply": False,
+            "deadline": {"date": "2026-11-03", "quote": "on November 3", "automatic": automatic,
+                         "what": "Make sure the account covers the payment"}}])
+
+    def test_an_automatic_payment_is_a_briefing_line_and_never_a_commitment(self):
+        state, add, _ = self._payment("Your $19.25 payment will be taken on November 3.", True)
+        add.assert_not_called()
+        self.assertNotIn("tag", state["pending_digest"][0])
+        with patch.object(engine, 'load_state', return_value={"email-digest": state}):
+            def lines(day):
+                return engine.automatic_payments(datetime(2026, 11, day, 8, 0))
+            self.assertEqual(lines(1), [])
+            self.assertEqual(lines(2), ["💳 Acme Hiring takes $19.25 tomorrow (automatic)"])
+            self.assertEqual(lines(3), ["💳 Acme Hiring takes $19.25 today (automatic)"])
+            self.assertEqual(lines(4), [])
+
+    def test_a_bill_the_user_pays_is_still_tracked(self):
+        for automatic in (False, None, "true"):
+            state, add, _ = self._payment("Your $19.25 payment is due on November 3.", automatic)
+            add.assert_called_once()
+            self.assertNotIn("automatic", state)
+
+    def test_two_notices_of_one_payment_are_one_line(self):
+        state, now = {}, datetime(2026, 10, 30, 12, 0)
+        def notice(subject, snippet, due="2026-11-03"):
+            engine._keep_automatic(state, "Northwind", due, {"subject": subject, "snippet": snippet}, now)
+        notice("Statement ready", "Balance $40.00, minimum $10.00")          # two amounts: none is named
+        notice("Payment scheduled", "$40.00 will be taken")
+        self.assertEqual(state["automatic"], [{"who": "Northwind", "due": "2026-11-03", "amount": "$40.00"}])
+        notice("Payment scheduled", "$12.00 will be taken")                  # another card, same day
+        self.assertEqual(len(state["automatic"]), 2)
+        now = datetime(2026, 11, 9, 12, 0)
+        notice("Payment scheduled", "$5.00 will be taken", "2026-11-20")     # what has passed is dropped
+        self.assertEqual([p["due"] for p in state["automatic"]], ["2026-11-20"])
+
     def test_a_deadline_the_email_does_not_state_tracks_nothing(self):
         state, add, _ = self._screen_dated(
             "The next step is a coding assessment.",

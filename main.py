@@ -87,6 +87,11 @@ def main():
             send_telegram(note.text)
     except Exception as e:
         print(f"Reconcile before briefing failed: {e}")
+    try:
+        from engine import automatic_payments
+        reminders += [{'task': line} for line in automatic_payments()]
+    except Exception as e:
+        print(f"Automatic payments for briefing failed: {e}")
     reminders += [{'task': format_line(c)} for c in get_due_commitments()]
     reminders += [{'task': f"(upcoming) {format_line(c)}"} for c in get_upcoming_commitments()]
 
