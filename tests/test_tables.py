@@ -16,47 +16,80 @@ NOW = datetime(2026, 12, 3, 10, 0)
 
 
 class FakeGoogle:
-    """Spreadsheets as lists of rows, the way the Sheets API hands them back."""
+    """Spreadsheets as lists of rows, the way the Sheets API hands them back. sheets holds
+    each spreadsheet's first tab (sheetId 0); tabs added later are in tabs[(sid, sheetId)]."""
 
     def __init__(self):
-        self.sheets, self.up, self.made = {}, True, 0
+        self.sheets, self.tabs, self.titles, self.up, self.made = {}, {}, {}, True, 0
 
     def _check(self):
         if not self.up:
             raise gf.Unavailable("down")
 
+    def _grid(self, sid, tab):
+        if sid not in self.sheets:
+            raise gf.Gone("deleted")
+        if tab in (None, 0):
+            return self.sheets[sid]
+        if (sid, tab) not in self.tabs:
+            raise gf.Gone("tab deleted")
+        return self.tabs[(sid, tab)]
+
+    def _made(self, sid, tab):
+        return {'id': sid, 'tab': tab, 'url': f"https://sheets.example/{sid}#gid={tab}"}
+
     def create_sheet(self, title, header, choices=None):
         self._check()
         self.made += 1
         sid = f"s{self.made}"
-        self.sheets[sid] = [list(header)]
+        self.sheets[sid], self.titles[(sid, 0)] = [list(header)], title
         self.choices = choices
-        return {'id': sid, 'url': f"https://sheets.example/{sid}"}
+        return self._made(sid, 0)
 
-    def read_sheet(self, sid):
+    def add_tab(self, sid, title, header, choices=None):
         self._check()
-        if sid not in self.sheets:
-            raise gf.Gone("deleted")
-        return [list(r) for r in self.sheets[sid]]
+        self._grid(sid, 0)
+        tab = 100 + len(self.tabs)
+        self.tabs[(sid, tab)], self.titles[(sid, tab)] = [list(header)], title
+        return self._made(sid, tab)
 
-    def append_rows(self, sid, rows):
+    def copy_tab(self, sid, tab, to_sid, title):
         self._check()
-        self.sheets[sid].extend(list(r) for r in rows)
+        rows = [list(r) for r in self._grid(sid, tab)]
+        made = self.add_tab(to_sid, title, [])
+        self.tabs[(to_sid, made['tab'])] = rows
+        return made
 
-    def set_cells(self, sid, cells):
+    def find_tab(self, sid, tab=None):
+        self._check()
+        self._grid(sid, tab)
+        return {'id': tab or 0, 'title': self.titles.get((sid, tab or 0), 'Sheet1'), 'rows': 1000}
+
+    def name_tab(self, sid, tab, title):
+        self.titles[(sid, tab)] = title
+
+    def read_sheet(self, sid, tab=None):
+        self._check()
+        return [list(r) for r in self._grid(sid, tab)]
+
+    def append_rows(self, sid, rows, tab=None):
+        self._check()
+        self._grid(sid, tab).extend(list(r) for r in rows)
+
+    def set_cells(self, sid, cells, tab=None):
         self._check()
         for r, c, v in cells:
-            grid = self.sheets[sid]
+            grid = self._grid(sid, tab)
             while len(grid) < r:
                 grid.append([])
             row = grid[r - 1]
             row.extend([''] * (c - len(row)))
             row[c - 1] = v
 
-    def delete_rows(self, sid, rows):
+    def delete_rows(self, sid, rows, tab=None):
         self._check()
         for r in sorted(rows, reverse=True):
-            del self.sheets[sid][r - 1]
+            del self._grid(sid, tab)[r - 1]
 
 
 class _Store(unittest.TestCase):
@@ -69,7 +102,8 @@ class _Store(unittest.TestCase):
                         patch("decisions.note"),
                         patch("moments.my_name", return_value="Jo Park"),
                         patch.object(gf, "connected", side_effect=lambda: self.connected)]
-        for name in ("create_sheet", "read_sheet", "append_rows", "set_cells", "delete_rows"):
+        for name in ("create_sheet", "add_tab", "copy_tab", "find_tab", "name_tab",
+                     "read_sheet", "append_rows", "set_cells", "delete_rows"):
             self.patches.append(patch.object(gf, name, side_effect=getattr(self.google, name)))
         for p in self.patches:
             p.start()
@@ -158,6 +192,99 @@ class TestInGoogle(_Store):
                {"Person": "Kim", "Gift": "tea"}])
         self.assertEqual(t.remove({"Person": "Kim", "Gift": "tea"}), 1)
         self.assertEqual([r["Gift"] for r in t.rows()], ["scarf", "book"])
+
+
+class TestTabs(_Store):
+    """Related tables are tabs of one sheet; unrelated ones get a sheet each."""
+
+    def test_a_related_table_is_a_tab_in_its_sheet_and_an_unrelated_one_gets_its_own(self):
+        tables.make_table("Apartments", ["Address"]).add([{"Address": "12 Rua Nova"}])
+        movers = tables.make_table("Movers", ["Company", "Quote"], beside="apartments")
+        movers.add([{"Company": "Blue Door", "Quote": "900"}])
+        books = tables.make_table("Books", ["Title"])
+        self.assertEqual(self.google.made, 2)                      # Apartments' sheet and Books'
+        self.assertEqual(movers.file_id, "s1")
+        self.assertEqual(self.google.tabs[("s1", movers.tab)][1], ["Blue Door", "900"])
+        self.assertEqual(self.google.sheets["s1"], [["Address"], ["12 Rua Nova"]])
+        self.assertIn("a tab in the Google Sheet with Apartments", tables.table("Movers").where)
+        self.assertEqual(books.file_id, "s2")
+        self.assertEqual(tables.table("Apartments").rows(), [{"Address": "12 Rua Nova"}])
+
+    def test_beside_a_table_that_isnt_kept_is_refused(self):
+        with self.assertRaises(ValueError):
+            tables.make_table("Movers", ["Company"], beside="Apartments")
+        self.assertIsNone(tables.table("Movers"))
+
+    def test_a_table_made_beside_another_before_sheets_is_connected_joins_it_after(self):
+        self.connected = False
+        tables.make_table("Apartments", ["Address"])
+        movers = tables.make_table("Movers", ["Company"], beside="Apartments")
+        movers.add([{"Company": "Blue Door"}])
+        self.assertIn("as a tab beside Apartments", movers.where)
+        self.connected = True
+        self.assertEqual(tables.table("Movers").rows(), [{"Company": "Blue Door"}])
+        self.assertEqual(self.google.made, 1)
+        self.assertEqual(tables.table("Movers").file_id, tables.table("Apartments").file_id)
+
+    def test_a_tab_he_deleted_lets_go_of_that_table_alone(self):
+        tables.make_table("Apartments", ["Address"])
+        movers = tables.make_table("Movers", ["Company"], beside="Apartments")
+        del self.google.tabs[("s1", movers.tab)]
+        with self.assertRaises(gf.Gone):
+            tables.table("Movers").rows()
+        self.assertIsNone(tables.table("Movers"))
+        self.assertEqual(tables.table("Apartments").rows(), [])
+
+    def test_an_old_tables_tab_is_pinned_and_named_when_another_joins_its_sheet(self):
+        tables.make_table("Apartments", ["Address"])
+        self.google.titles[("s1", 0)] = "Sheet1"                   # made before tabs were named
+        with tables.closing(tables._conn()) as conn:
+            conn.execute("UPDATE kept_files SET tab = NULL WHERE name = 'Apartments'")
+            conn.commit()
+        tables.make_table("Movers", ["Company"], beside="Apartments")
+        self.assertEqual(tables.table("Apartments").tab, 0)
+        self.assertEqual(self.google.titles[("s1", 0)], "Apartments")
+
+    def test_moving_a_table_beside_another_copies_its_tab_and_leaves_the_old_sheet(self):
+        tables.make_table("Apartments", ["Address"])
+        tables.make_table("Movers", ["Company"]).add([{"Company": "Blue Door"}])
+        done = tables.move_beside("Movers", "Apartments")
+        movers = tables.table("Movers")
+        self.assertEqual(movers.file_id, "s1")
+        self.assertEqual(movers.rows(), [{"Company": "Blue Door"}])
+        self.assertIn("s2", done["left"])
+        self.assertIn("s2", self.google.sheets)                    # never deleted
+        self.assertEqual(tables.move_beside("Movers", "Apartments")["left"], None)
+
+    def test_a_table_sharing_its_sheet_isnt_moved_out_of_it(self):
+        tables.make_table("Apartments", ["Address"])
+        tables.make_table("Movers", ["Company"], beside="Apartments")
+        tables.make_table("Books", ["Title"])
+        with self.assertRaises(ValueError):
+            tables.move_beside("Movers", "Books")
+        self.assertEqual(tables.table("Movers").file_id, "s1")
+
+    def test_tables_set_beside_each_other_before_sheets_is_connected_still_settle(self):
+        self.connected = False
+        tables.make_table("Apartments", ["Address"])
+        tables.make_table("Movers", ["Company"])
+        tables.move_beside("Apartments", "Movers")
+        tables.move_beside("Movers", "Apartments")
+        self.connected = True
+        tables.table("Apartments").rows()
+        tables.table("Movers").rows()
+        self.assertEqual(self.google.made, 1)
+        self.assertEqual(tables.table("Apartments").file_id, tables.table("Movers").file_id)
+
+    def test_list_kept_shows_tabs_of_one_sheet_together(self):
+        from skills import sheets_and_docs as sd
+        tables.make_table("Apartments", ["Address"])
+        tables.make_table("Books", ["Title"])
+        sd.keep_table.invoke({"name": "Movers", "columns": ["Company"], "beside": "Apartments"})
+        text = sd.list_kept.invoke({})
+        self.assertIn("one sheet, 2 tabs:\n  table: Apartments", text)
+        self.assertIn("\n  table: Movers", text)
+        self.assertIn("\ntable: Books", text)
 
 
 class TestApplicationsInASheet(_Store):
@@ -296,6 +423,33 @@ class TestGoogleFiles(unittest.TestCase):
         self.assertIn({"userEnteredValue": {"stringValue": "=Idea"}}, cells)
         self.assertIn({}, cells)                            # an empty value clears, not ""
         self.assertFalse([c for c in cells if "formulaValue" in c.get("userEnteredValue", {})])
+
+    def test_a_tab_is_found_by_its_id_and_read_by_its_title(self):
+        calls = []
+
+        def mcp(product, tool, args):
+            calls.append((tool, args))
+            if tool == "get_spreadsheet":
+                return {"content": {"sheets": [{"properties": {"title": "Apartments"}},
+                                               {"properties": {"sheetId": 7, "title": "Sam's movers"}}]}}
+            return {"values": [["Company"]]}
+        with patch.object(gf, "_mcp", side_effect=mcp):
+            self.assertEqual(gf.read_sheet("s", tab=7), [["Company"]])
+            self.assertEqual(gf.find_tab("s")["id"], 0)              # sheetId 0 is left out
+            with self.assertRaises(gf.Gone):
+                gf.read_sheet("s", tab=8)
+        self.assertEqual(calls[1][1]["range"], "'Sam''s movers'!A1:ZZ")
+
+    def test_a_new_tab_is_made_and_set_up_in_one_batch(self):
+        calls = []
+        with self._fake_mcp(calls):
+            made = gf.add_tab("s", "Movers", ["Company", "Stage"], {"Stage": ["asked"]})
+        self.assertEqual(len(calls), 1)
+        reqs = calls[0][2]["requests"]
+        self.assertEqual(reqs[0]["addSheet"]["properties"], {"sheetId": made["tab"], "title": "Movers"})
+        self.assertTrue(all(f"'sheetId': {made['tab']}" in str(r) for r in reqs[1:]))
+        self.assertIn("setDataValidation", str(reqs))
+        self.assertTrue(made["url"].endswith(f"#gid={made['tab']}"))
 
     def test_removing_rows_moves_the_rows_below_up_from_the_bottom(self):
         calls = []

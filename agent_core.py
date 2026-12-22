@@ -38,7 +38,8 @@ from skills.job_search import (set_job_search, watch_companies, find_roles_now, 
                                mark_role, track_application, my_applications)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
 from skills.sheets_and_docs import (keep_table, list_kept, read_table, add_rows, update_rows,
-                                    remove_rows, write_doc, read_doc, read_google_file)
+                                    remove_rows, move_table, write_doc, read_doc,
+                                    read_google_file)
 from skills.grocery_manager import (add_to_grocery_list, view_grocery_list,
                                     remove_from_grocery_list, clear_grocery_list)
 from skills.package_manager import check_packages
@@ -267,6 +268,7 @@ def build_tools(guest=False):
         add_rows,
         update_rows,
         remove_rows,
+        move_table,
         write_doc,
         read_doc,
         read_google_file,
@@ -501,9 +503,11 @@ You have access to a semantic memory database and several active skills.
 - KEEPING TRACK: when the user asks you to keep track of things that each have a few details the user
   will compare or update (apartments with rent and area, gifts per person, books with
   status), keep them in a table: `keep_table` once (check `list_kept` first), then
-  `add_rows`, `update_rows`, `remove_rows`, `read_table`. Each table is a Google Sheet the user
-  can open and edit, so give them its link when you start one, and read it before you
-  change it or answer from it: their edits there win. When the user asks for a doc, or for
+  `add_rows`, `update_rows`, `remove_rows`, `read_table`. Each table is a tab in a Google
+  Sheet the user can open and edit: one related to a table you keep goes `beside` it, as
+  another tab of that sheet, and an unrelated one gets a sheet of its own. Give them its
+  link when you start one, and read it before you change it or answer from it: their
+  edits there win. When the user asks for a doc, or for
   something long the user will want to read, edit or share (a prep brief, a plan), use `write_doc`
   and `read_doc`. The user's own Google Docs and Sheets you can read, never change, with
   `read_google_file` (a link they paste, or words from the name); answer only from what it

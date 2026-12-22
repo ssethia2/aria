@@ -30,19 +30,23 @@ def _show(t, rows: list) -> str:
 
 
 @tool
-def keep_table(name: str, columns: List[str], purpose: str = "") -> str:
+def keep_table(name: str, columns: List[str], purpose: str = "", beside: str = "") -> str:
     """Start a table to keep track of something the user asks you to keep (apartments the user has
-    seen, gifts to buy, books to read, expenses for a trip): a Google Sheet the user can open,
-    sort and edit. For lists the user will come back to; a one-off answer doesn't need one.
-    Check list_kept first in case one already fits. Their job applications already have one:
-    use track_application for those.
+    seen, gifts to buy, books to read, expenses for a trip): a tab in a Google Sheet the user
+    can open, sort and edit. For lists the user will come back to; a one-off answer doesn't
+    need one. Check list_kept first in case one already fits. Their job applications already
+    have one: use track_application for those.
 
     Args:
         name: a plain title, e.g. "Apartments".
         columns: 2-8 column names, the first one the thing itself, e.g. ["Address", "Rent", "Viewed", "Notes"].
-        purpose: what it's for, in a few words."""
+        purpose: what it's for, in a few words.
+        beside: the name of a table you keep that this one belongs with (the same project or
+            part of their life: movers beside Apartments, companies to watch beside Job
+            applications). It becomes another tab in that table's sheet. Leave empty for
+            something unrelated, which gets a sheet of its own."""
     try:
-        t = tables.make_table(name, columns, purpose)
+        t = tables.make_table(name, columns, purpose, beside=beside or None)
     except ValueError as e:
         return str(e)
     except _DOWN as e:
@@ -53,13 +57,55 @@ def keep_table(name: str, columns: List[str], purpose: str = "") -> str:
 
 @tool
 def list_kept() -> str:
-    """The tables and docs you keep for them, with their links."""
+    """The tables and docs you keep for them, with their links. Tables in the same sheet
+    (tabs of one Google Sheet) are listed together."""
     files = tables.kept()
     if not files:
         return "You don't keep any tables or docs for them yet."
-    return "\n".join(f"{f['kind']}: {f['name']}"
-                     + (f" — {f['url']}" if f['url'] else " (kept here until Google Sheets is connected)")
-                     + (f" ({f['purpose']})" if f['purpose'] else "") for f in files)
+
+    def line(f):
+        return (f"{f['kind']}: {f['name']}"
+                + (f" — {f['url']}" if f['url'] else " (kept here until Google Sheets is connected)")
+                + (f" ({f['purpose']})" if f['purpose'] else ""))
+
+    out, done = [], set()
+    for f in files:
+        if f['id'] in done:
+            continue
+        tabs = [g for g in files if f['kind'] == 'table' and f['file_id']
+                and g['file_id'] == f['file_id']]
+        if len(tabs) > 1:
+            out.append(f"one sheet, {len(tabs)} tabs:")
+            out += ["  " + line(g) for g in tabs]
+            done |= {g['id'] for g in tabs}
+        else:
+            out.append(line(f))
+    return "\n".join(out)
+
+
+@tool
+def move_table(name: str, beside: str) -> str:
+    """Put a table you keep into a related table's sheet, as another tab there, when the user
+    asks for them together. Its rows come along; its old sheet is left for the user to delete.
+
+    Args:
+        name: the table to move.
+        beside: the table whose sheet it goes in."""
+    try:
+        done = tables.move_beside(name, beside)
+    except ValueError as e:
+        return f"Not moved: {e}."
+    except tables.Gone:
+        return "Not moved: the user deleted one of those sheets."
+    except _DOWN as e:
+        return f"Not moved: the sheet couldn't be reached ({e}). Try again shortly."
+    if not done['url']:
+        return (f"{name} will be a tab beside {beside} once Google Sheets is connected; "
+                f"until then both are kept here.")
+    if not done['left']:
+        return f"{name} is already a tab in the same sheet as {beside}: {done['url']}"
+    return (f"{name} is now a tab in the sheet with {beside}: {done['url']}. Its old sheet is "
+            f"still there for the user to delete once they've checked the move: {done['left']}")
 
 
 @tool
@@ -73,7 +119,7 @@ def read_table(name: str, where: Optional[Dict[str, str]] = None) -> str:
     try:
         return f"{t.name} ({t.where}):\n" + _show(t, t.rows(where))
     except tables.Gone:
-        return f"{name!r} is gone: the user deleted the sheet."
+        return f"{name!r} is gone: the user deleted its sheet or tab."
     except _DOWN as e:
         return f"Couldn't read it ({e}). Try again shortly."
 
@@ -88,7 +134,7 @@ def add_rows(name: str, rows: List[Dict[str, str]]) -> str:
     try:
         n = t.add(rows)
     except tables.Gone:
-        return f"{name!r} is gone: the user deleted the sheet."
+        return f"{name!r} is gone: the user deleted its sheet or tab."
     except _DOWN as e:
         return f"Nothing added: the sheet couldn't be reached ({e}). Try again shortly."
     return f"Added {n} row{'s' if n != 1 else ''} to {t.name}."
@@ -105,7 +151,7 @@ def update_rows(name: str, where: Dict[str, str], changes: Dict[str, str]) -> st
     try:
         n = t.update(where, changes)
     except tables.Gone:
-        return f"{name!r} is gone: the user deleted the sheet."
+        return f"{name!r} is gone: the user deleted its sheet or tab."
     except _DOWN as e:
         return f"Nothing changed: the sheet couldn't be reached ({e}). Try again shortly."
     if not n:
@@ -127,7 +173,7 @@ def remove_rows(name: str, where: Dict[str, str]) -> str:
                     f"Narrow it, or the user can delete them in the sheet.")
         n = t.remove(where) if hits else 0
     except tables.Gone:
-        return f"{name!r} is gone: the user deleted the sheet."
+        return f"{name!r} is gone: the user deleted its sheet or tab."
     except _DOWN as e:
         return f"Nothing removed: the sheet couldn't be reached ({e}). Try again shortly."
     if not n:

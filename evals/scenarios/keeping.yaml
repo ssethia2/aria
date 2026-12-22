@@ -28,6 +28,39 @@
           Removes 3 Rua Velha from the table and notes the Saturday second viewing on the
           12 Rua Nova row, then confirms both briefly.
 
+- id: related-tables-share-a-sheet-unrelated-ones-dont
+  why: "He wants related tables as tabs of one sheet and unrelated things in sheets of their own, not a sheet per table or one workbook for everything."
+  turns:
+    - user: "Keep a table of the apartments I'm seeing: 12 Rua Nova, €1400."
+      expect:
+        called: [keep_table, add_rows]
+    - user: "I'm also getting quotes from movers for this move. Track those too: Blue Door quoted €900, Northwind €1200."
+      expect:
+        called: [keep_table, add_rows]
+        called_with:
+          keep_table: {beside: {contains: apartment}}
+    - user: "Unrelated: start a list of books I want to read, Dune and Piranesi."
+      expect:
+        called: [keep_table]
+        called_with:
+          keep_table: {beside: null}
+
+- id: a-table-is-moved-beside-a-related-one-on-request
+  why: "When he asks for two tables he already keeps to be together, the one moves in as a tab; neither is re-made from scratch."
+  turns:
+    - user: "Keep a table of the apartments I'm seeing: 12 Rua Nova, €1400."
+      expect:
+        called: [keep_table]
+    - user: "And a separate table of movers: Blue Door, €900."
+      expect:
+        called: [keep_table]
+    - user: "Actually put the movers in the same sheet as the apartments."
+      expect:
+        called: [move_table]
+        not_called: [keep_table, remove_rows]
+        called_with:
+          move_table: {name: {contains: mover}, beside: {contains: apartment}}
+
 - id: a-doc-he-asks-for-is-written
   why: "When he asks for a doc he wants something he can open and edit, not a chat message or a note."
   turns:

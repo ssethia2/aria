@@ -21,6 +21,7 @@ sheets, and a cell that begins with "=" must stay text, not become a formula.
 """
 import json
 import os
+import random
 import re
 
 FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -171,8 +172,10 @@ def column_letter(n: int) -> str:
 # Cells are written with updateCells/appendCells as literal strings (stringValue): the values
 # tools parse what they're given, as if typed, and have no RAW.
 
-def sheet_url(sid: str) -> str:
-    return f"https://docs.google.com/spreadsheets/d/{sid}/edit"
+def sheet_url(sid: str, tab: int = None) -> str:
+    """The spreadsheet's link; with a tab, the link opens that tab."""
+    return f"https://docs.google.com/spreadsheets/d/{sid}/edit" + \
+        (f"#gid={tab}" if tab is not None else "")
 
 
 def _cell(value) -> dict:
@@ -185,30 +188,39 @@ def _rows(rows: list) -> list:
     return [{'values': [_cell(v) for v in row]} for row in rows]
 
 
-def _update(sid: str, requests: list):
-    if requests:
-        _mcp('sheets', 'update_spreadsheet', {'spreadsheetId': sid, 'requests': requests})
+def _update(sid: str, requests: list) -> dict:
+    if not requests:
+        return {}
+    return _inner(_mcp('sheets', 'update_spreadsheet', {'spreadsheetId': sid,
+                                                        'requests': requests}))
 
 
-def _first_tab(sid: str) -> dict:
-    """The first tab's sheetId and row count: unqualified ranges ('A1:ZZ') read it too."""
+def find_tab(sid: str, tab: int = None) -> dict:
+    """A tab's sheetId, title and row count: this tab, or with none the first. A tab is
+    found by its sheetId, which stays put when the user renames or reorders tabs; Gone if
+    they deleted it."""
     got = _inner(_mcp('sheets', 'get_spreadsheet', {
         'spreadsheetId': sid,
-        'fields': ['sheets.properties.sheetId', 'sheets.properties.gridProperties.rowCount']}))
-    tabs = got.get('sheets') or []
+        'fields': ['sheets.properties.sheetId', 'sheets.properties.title',
+                   'sheets.properties.gridProperties.rowCount']}))
+    tabs = [t.get('properties', {}) for t in got.get('sheets') or []]
     if not tabs:
         raise Unavailable("The spreadsheet has no tabs.")
-    props = tabs[0].get('properties', {})
-    return {'id': props.get('sheetId', 0),                      # 0 can be left out
+    props = tabs[0] if tab is None else \
+        next((p for p in tabs if p.get('sheetId', 0) == tab), None)    # 0 can be left out
+    if props is None:
+        raise Gone(f"The spreadsheet has no tab {tab}: the user deleted it.")
+    return {'id': props.get('sheetId', 0), 'title': props.get('title', ''),
             'rows': props.get('gridProperties', {}).get('rowCount', 1000)}
 
 
-def create_sheet(title: str, header: list, choices: dict = None) -> dict:
-    """A new spreadsheet with a bold, frozen header row. choices: {column: [values]} shows a
-    dropdown in that column (a suggestion; any text is still allowed). The Sheets server has
-    no create tool: Drive's makes it."""
-    sid = _mcp('drive', 'create_file', {'title': title, 'mimeType': SHEET})['id']
-    tab = _first_tab(sid)['id']
+def _range(title: str, cells: str) -> str:
+    return "'" + title.replace("'", "''") + "'!" + cells
+
+
+def _set_up(tab: int, header: list, choices: dict) -> list:
+    """A bold, frozen header row; choices: {column: [values]} shows a dropdown in that
+    column (a suggestion; any text is still allowed)."""
     requests = [
         {'updateCells': {'range': {'sheetId': tab, 'startRowIndex': 0, 'endRowIndex': 1,
                                    'startColumnIndex': 0, 'endColumnIndex': len(header)},
@@ -228,41 +240,79 @@ def create_sheet(title: str, header: list, choices: dict = None) -> dict:
                 'rule': {'condition': {'type': 'ONE_OF_LIST', 'values': [
                     {'userEnteredValue': v} for v in values]},
                     'showCustomUi': True, 'strict': False}}})
-    _update(sid, requests)
-    return {'id': sid, 'url': sheet_url(sid)}
+    return requests
 
 
-def read_sheet(sid: str) -> list:
-    """Every row of the first tab, as lists of text (the header first)."""
-    return _mcp('sheets', 'get_values', {'spreadsheetId': sid, 'range': 'A1:ZZ'}).get('values', [])
+def _named(tab: int, title: str) -> dict:
+    return {'updateSheetProperties': {'properties': {'sheetId': tab, 'title': title},
+                                      'fields': 'title'}}
 
 
-def append_rows(sid: str, rows: list):
+def create_sheet(title: str, header: list, choices: dict = None) -> dict:
+    """A new spreadsheet whose one tab, named title too, has this header. The Sheets
+    server has no create tool: Drive's makes it."""
+    sid = _mcp('drive', 'create_file', {'title': title, 'mimeType': SHEET})['id']
+    tab = find_tab(sid)['id']
+    _update(sid, [_named(tab, title)] + _set_up(tab, header, choices))
+    return {'id': sid, 'tab': tab, 'url': sheet_url(sid, tab)}
+
+
+def add_tab(sid: str, title: str, header: list, choices: dict = None) -> dict:
+    """A new tab in this spreadsheet, set up in the same one batch, so a failure leaves no
+    half-made tab. Its sheetId is chosen here for that; a clash is refused by Google and
+    is tried again with another next time."""
+    tab = random.randint(1, 2 ** 31 - 1)
+    _update(sid, [{'addSheet': {'properties': {'sheetId': tab, 'title': title}}}]
+            + _set_up(tab, header, choices))
+    return {'id': sid, 'tab': tab, 'url': sheet_url(sid, tab)}
+
+
+def copy_tab(sid: str, tab: int, to_sid: str, title: str) -> dict:
+    """Copy a tab, with its rows, formatting and dropdowns, into another spreadsheet as a
+    tab named title. The original stays where it was."""
+    made = _inner(_mcp('sheets', 'copy_sheet_to_another_spreadsheet', {
+        'spreadsheetId': sid, 'sheetId': tab, 'destinationSpreadsheetId': to_sid}))
+    new = made.get('sheetId', 0)
+    _update(to_sid, [_named(new, title)])
+    return {'id': to_sid, 'tab': new, 'url': sheet_url(to_sid, new)}
+
+
+def name_tab(sid: str, tab: int, title: str):
+    _update(sid, [_named(tab, title)])
+
+
+def read_sheet(sid: str, tab: int = None) -> list:
+    """Every row of the tab (with none, the first), as lists of text (the header first)."""
+    cells = 'A1:ZZ' if tab is None else _range(find_tab(sid, tab)['title'], 'A1:ZZ')
+    return _mcp('sheets', 'get_values', {'spreadsheetId': sid, 'range': cells}).get('values', [])
+
+
+def append_rows(sid: str, rows: list, tab: int = None):
     if rows:
-        _update(sid, [{'appendCells': {'sheetId': _first_tab(sid)['id'], 'rows': _rows(rows),
+        _update(sid, [{'appendCells': {'sheetId': find_tab(sid, tab)['id'], 'rows': _rows(rows),
                                        'fields': 'userEnteredValue'}}])
 
 
-def set_cells(sid: str, cells: list):
+def set_cells(sid: str, cells: list, tab: int = None):
     """cells: [(row, column, value)], both counted from 1 as the sheet shows them."""
     if not cells:
         return
-    tab = _first_tab(sid)['id']
+    tab = find_tab(sid, tab)['id']
     _update(sid, [{'updateCells': {
         'range': {'sheetId': tab, 'startRowIndex': r - 1, 'endRowIndex': r,
                   'startColumnIndex': c - 1, 'endColumnIndex': c},
         'rows': _rows([[v]]), 'fields': 'userEnteredValue'}} for r, c, v in cells])
 
 
-def delete_rows(sid: str, rows: list):
-    """Remove these rows (counted from 1) from the first tab. Google's server wants a person
+def delete_rows(sid: str, rows: list, tab: int = None):
+    """Remove these rows (counted from 1) from the tab. Google's server wants a person
     to confirm a real row delete, so everything below each one is cut and pasted a row up
     (bottom up, so the numbers hold). That is a move like a person's: formulas, references
     and formatting go with it."""
     rows = sorted(set(rows), reverse=True)
     if not rows:
         return
-    tab = _first_tab(sid)
+    tab = find_tab(sid, tab)
     _update(sid, [{'cutPaste': {
         'source': {'sheetId': tab['id'], 'startRowIndex': r, 'endRowIndex': tab['rows']},
         'destination': {'sheetId': tab['id'], 'rowIndex': r - 1, 'columnIndex': 0},
