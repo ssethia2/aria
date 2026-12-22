@@ -98,8 +98,10 @@ def _notify_fallback_once(model_name: str, error: str):
 
 def _with_failure_alert(model, model_name: str):
     def on_error(run, *args, **kwargs):
+        error = str(getattr(run, "error", "unknown"))[:300]
+        print(f"[router] {model_name} failed, falling back: {error}")    # every time, for the log
         try:
-            _notify_fallback_once(model_name, str(getattr(run, "error", "unknown"))[:300])
+            _notify_fallback_once(model_name, error)
         except Exception as e:
             print(f"[router] fallback-alert hook failed: {e}")
     return model.with_listeners(on_error=on_error)
