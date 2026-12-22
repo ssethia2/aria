@@ -46,6 +46,7 @@ logs/
 engine_state.json
 decisions.jsonl
 decisions.jsonl.tmp
+trial.jsonl
 briefing_state.json
 router_alerts.json
 calendar_config.json

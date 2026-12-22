@@ -22,7 +22,7 @@ PROMPTS = [
     ('TELEGRAM_BOT_TOKEN', 'Telegram bot token (from @BotFather → /newbot)', True),
     ('ANTHROPIC_API_KEY', 'Anthropic API key (console.anthropic.com)', True),
     ('USER_EMAIL', 'Your email (briefing recipient + send allowlist)', False),
-    ('GEMINI_API_KEY', 'Gemini key (semantic memory + fallback; optional)', False),
+    ('GEMINI_API_KEY', 'Gemini key (realtime voice, and a backup model; optional)', False),
 ]
 
 

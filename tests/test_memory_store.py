@@ -30,7 +30,7 @@ class StoreCase(unittest.TestCase):
         self.col = client.create_collection(f"t_{uuid.uuid4().hex}")
         emb = MagicMock()
         emb.embed_query.side_effect = _vec
-        emb.embed_documents.side_effect = lambda texts, task_type=None: [_vec(t) for t in texts]
+        emb.embed_documents.side_effect = lambda texts: [_vec(t) for t in texts]
         fd, missing = tempfile.mkstemp()
         os.close(fd)
         os.unlink(missing)                      # a scratchpad path that doesn't exist
@@ -70,33 +70,51 @@ class TestStoreFacts(StoreCase):
             with self.assertRaises(RuntimeError):
                 memory.store_facts(["x"], added="2026-10-14")
 
-    def test_waits_out_the_embedding_quota(self):
-        calls = {"n": 0}
-
-        def quota_once(texts, task_type=None):
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise RuntimeError("429 RESOURCE_EXHAUSTED: embed_content_free_tier_requests")
-            return [_vec(t) for t in texts]
-        self.emb.embed_documents.side_effect = quota_once
-        with patch.object(memory.time, "sleep") as sleep:
-            n = memory.store_facts(["Alex likes espresso."], added="2026-10-14")
-        self.assertEqual(n, 1)
-        sleep.assert_called_once()
-
     def test_other_errors_raise_and_store_nothing(self):
         self.emb.embed_documents.side_effect = RuntimeError("bad key")
         with self.assertRaises(RuntimeError):
             memory.store_facts(["a.", "b."], added="2026-10-14")
         self.assertEqual(self.col.count(), 0)
 
-    def test_matches_how_existing_vectors_were_made(self):
-        memory.store_facts(["Alex likes espresso."], added="2026-10-14")
-        self.assertEqual(self.emb.embed_documents.call_args.kwargs["task_type"], "RETRIEVAL_QUERY")
-
     def test_no_cap(self):
         memory.store_facts([f"Fact number {i}." for i in range(150)], added="2026-10-14")
         self.assertEqual(self.col.count(), 150)   # nothing consolidated away at 100
+
+
+class TestNewEmbeddingModel(StoreCase):
+    """Vectors of two models can't be compared: what the old one made is made again, once."""
+    def setUp(self):
+        super().setUp()
+        self.client = chromadb.EphemeralClient(Settings(anonymized_telemetry=False))
+        self.name = f"m{uuid.uuid4().hex[:8]}"
+        p = patch.object(memory, "chroma_client", self.client)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_memories_move_over_once_and_keep_their_dates(self):
+        old = self.client.create_collection(self.name)
+        old.add(ids=["a", "b"], documents=["Alex likes tea.", "Kim moved."], embeddings=[[1.0], [2.0]],
+                metadatas=[{"added": "2026-10-01"}, None])
+        new = memory._open_collection(self.name)
+        self.assertEqual(sorted(new.get()["documents"]), ["Alex likes tea.", "Kim moved."])
+        self.assertEqual(new.get(ids=["a"])["metadatas"], [{"added": "2026-10-01"}])
+        self.assertEqual(old.count(), 2)                       # the old one is left alone
+        new.delete(ids=["b"])                                  # forgotten since
+        self.emb.embed_documents.reset_mock()
+        self.assertEqual(memory._open_collection(self.name).count(), 1)     # and stays so
+        self.emb.embed_documents.assert_not_called()
+
+    def test_one_that_stopped_halfway_is_finished(self):
+        self.client.create_collection(self.name).add(ids=["a"], documents=["x"], embeddings=[[1.0]])
+        self.emb.embed_documents.side_effect = RuntimeError("no model yet")
+        with self.assertRaises(RuntimeError):
+            memory._open_collection(self.name)
+        self.emb.embed_documents.side_effect = lambda texts: [_vec(t) for t in texts]
+        self.assertEqual(memory._open_collection(self.name).count(), 1)
+
+    def test_a_new_install_just_opens(self):
+        self.assertEqual(memory._open_collection(self.name).count(), 0)
+        self.emb.embed_documents.assert_not_called()
 
 
 class TestSearchShowsDates(StoreCase):
@@ -186,7 +204,7 @@ class TestImportColdStorage(StoreCase):
     def test_failure_rolls_back_that_archive_and_keeps_pointers(self):
         calls = {"n": 0}
 
-        def flaky(texts, task_type=None):
+        def flaky(texts):
             calls["n"] += 1
             if calls["n"] == 2:                  # the October archive's batch fails
                 raise RuntimeError("embedding API down")
@@ -198,7 +216,7 @@ class TestImportColdStorage(StoreCase):
         self.assertIn("archive:memory_archive_20260620_080122.txt", sources)
         self.assertNotIn("archive:memory_archive_20261010_080141.txt", sources)
         self.assertIn(self.POINTER, self._docs())                   # pointers kept until done
-        self.emb.embed_documents.side_effect = lambda texts, task_type=None: [_vec(t) for t in texts]
+        self.emb.embed_documents.side_effect = lambda texts: [_vec(t) for t in texts]
         import_cold_storage.main([])                                # rerun finishes the job
         self.assertEqual(self.col.count(), 5)
         self.assertNotIn(self.POINTER, self._docs())

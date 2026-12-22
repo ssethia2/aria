@@ -65,6 +65,7 @@ class TestGuestMemoryIsolation(unittest.TestCase):
     def _mocks(self, query_docs=None):
         client, col, emb = MagicMock(), MagicMock(), MagicMock()
         client.get_or_create_collection.return_value = col
+        col.metadata = {"complete": True}
         emb.embed_query.return_value = [0.1, 0.2]
         col.query.return_value = {'documents': [query_docs or []]}
         return client, col, emb
@@ -74,7 +75,7 @@ class TestGuestMemoryIsolation(unittest.TestCase):
         with _GuestCtx("bob"), patch.object(memory, 'chroma_client', client), \
              patch.object(memory, 'embeddings', emb):
             out = memory.add_memory.invoke({'fact': 'bob likes tea'})
-        client.get_or_create_collection.assert_called_once_with(name='mem_bob')
+        client.get_or_create_collection.assert_called_once_with(name='mem_bob.nomic-v1.5')
         col.add.assert_called_once()
         self.assertIn('remember', out.lower())
 
@@ -92,7 +93,7 @@ class TestGuestMemoryIsolation(unittest.TestCase):
         with _GuestCtx("bob"), patch.object(memory, 'chroma_client', client), \
              patch.object(memory, 'embeddings', emb):
             out = memory.search_memory.invoke({'query': 'drinks'})
-        client.get_or_create_collection.assert_called_once_with(name='mem_bob')
+        client.get_or_create_collection.assert_called_once_with(name='mem_bob.nomic-v1.5')
         self.assertIn('bob likes tea', out)
 
     def test_guest_profile_is_empty(self):

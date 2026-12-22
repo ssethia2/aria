@@ -26,6 +26,7 @@ import tempfile
 
 REPO = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 SANDBOX = os.path.realpath(tempfile.mkdtemp(prefix="aria-tests-"))
+os.environ["ARIA_MEMORY_DIR"] = os.path.join(SANDBOX, "chroma_db")    # opened on import
 VIOLATIONS = []
 
 # Places inside the repo a test may write: bytecode caches, and nothing else.
@@ -116,6 +117,7 @@ def _redirect():
                    "CONVERSATION_PATH": "daily_conversation.jsonl"},
         "skills.commitment_manager": {"DB_PATH": "aria_calendar.db"},
         "skills.google_files": {"TOKEN_PATH": "token_files.json"},
+        "trial": {"LOG_PATH": "trial.jsonl"},
         "setup_wizard": {"PROFILE_PATH": "profile.json", "ENV_PATH": ".env"},
     }
     for module_name, paths in targets.items():
@@ -128,7 +130,7 @@ def _redirect():
             if hasattr(module, attr):
                 setattr(module, attr, os.path.join(SANDBOX, filename))
     try:
-        # memory.py opens the real store when imported; nothing may add to it from here.
+        # A test that wants a store makes its own.
         import memory
         memory.collection = memory.embeddings = memory.chroma_client = None
     except Exception as e:

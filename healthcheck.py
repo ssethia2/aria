@@ -53,8 +53,8 @@ def check_secrets():
     missing = [k for k in ('TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY') if not _configured(k)]
     if missing:
         return FAIL, f"missing: {', '.join(missing)}"
-    if not os.getenv('GEMINI_API_KEY'):
-        return WARN, "GEMINI_API_KEY unset — fallback chain has no final tier"
+    if not (os.getenv('TINFOIL_API_KEY') or os.getenv('GEMINI_API_KEY')):
+        return WARN, "no backup model — set TINFOIL_API_KEY (private) or GEMINI_API_KEY"
     if not os.getenv('TELEGRAM_ALLOWED_CHAT_ID'):
         return WARN, "no allowlist — bot is in setup mode, won't answer"
     return OK, "core secrets present"

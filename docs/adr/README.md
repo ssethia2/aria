@@ -21,6 +21,7 @@ Use these when the *why* would otherwise live only in a code comment or someone'
 | [0013](0013-google-files-through-workspace-mcp.md) | Google Sheets, Docs and Drive through Google's Workspace MCP servers | Accepted (transport for 0011/0012) |
 | [0014](0014-applications-sent-by-the-users-tap.md) | Job applications: she fills them in, the user's tap sends them | Accepted |
 | [0015](0015-daily-jobs-on-the-owners-subscription.md) | The few bigger background jobs run on the owner's Claude subscription | Accepted (extends 0001) |
+| [0016](0016-sealed-or-local-never-a-free-tier.md) | Memory search on this machine; the backup model on sealed hardware | Accepted (extends 0001, 0002) |
 
 ## Writing a new ADR
 

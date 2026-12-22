@@ -2,19 +2,18 @@
 
 Tier 0: static profile.json. Tier 1: daily_scratchpad.txt (add_memory) and
 daily_conversation.jsonl (every exchange with the owner, logged by brain_sdk).
-Tier 2: ChromaDB semantic store (search_memory) — every durable fact, dated, uncapped.
+Tier 2: ChromaDB semantic store (search_memory) — every durable fact, dated, uncapped,
+embedded on this machine (embedder.py).
 nightly_compaction.py moves Tier 1 into Tier 2 via store_facts().
 """
 import datetime
 import json
 import os
 import re
-import time
 import uuid
 import chromadb
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from dotenv import load_dotenv
 
 from tenant import (is_guest, get_current_user, safe_id, reset_current_user,
@@ -23,7 +22,7 @@ from tenant import (is_guest, get_current_user, safe_id, reset_current_user,
 load_dotenv()
 
 PROFILE_PATH = os.path.join(os.path.dirname(__file__), "profile.json")
-DB_PATH = os.path.join(os.path.dirname(__file__), "chroma_db")
+DB_PATH = os.getenv("ARIA_MEMORY_DIR") or os.path.join(os.path.dirname(__file__), "chroma_db")
 SCRATCHPAD_PATH = os.path.join(os.path.dirname(__file__), "daily_scratchpad.txt")
 CONVERSATION_PATH = os.path.join(os.path.dirname(__file__), "daily_conversation.jsonl")
 
@@ -56,6 +55,28 @@ ACTION_LOG_PREFIX = "[Aria proactive action"
 
 # --- Layer 2: Semantic Memory (ChromaDB) ---
 
+def _open_collection(name: str):
+    """The collection `name`, holding vectors from the current embedding model. What an
+    earlier model embedded is embedded again here, once, and the old collection is left as it
+    was. Ids are kept, so a run that stopped halfway, or two at once, end up the same."""
+    import embedder
+    new = chroma_client.get_or_create_collection(name=f"{name}.{embedder.NAME}")
+    if (new.metadata or {}).get("complete"):
+        return new
+    if name in {c.name for c in chroma_client.list_collections()}:
+        got = chroma_client.get_collection(name).get(include=["documents", "metadatas"])
+        print(f"[memory] re-embedding {len(got['ids'])} memories on this machine (once)…")
+        for i in range(0, len(got["ids"]), _EMBED_BATCH):
+            part = slice(i, i + _EMBED_BATCH)
+            new.upsert(ids=got["ids"][part], documents=got["documents"][part],
+                       embeddings=embeddings.embed_documents(got["documents"][part]),
+                       metadatas=[m or None for m in got["metadatas"][part]])
+    new.modify(metadata={"complete": True})
+    return new
+
+
+_EMBED_BATCH = 50
+
 # Initialize ChromaDB correctly on first load
 chroma_client = None
 try:
@@ -64,11 +85,9 @@ try:
     from chromadb.config import Settings
     chroma_client = chromadb.PersistentClient(path=DB_PATH,
                                               settings=Settings(anonymized_telemetry=False))
-    collection = chroma_client.get_or_create_collection(name="aria_memory")
-    embeddings = GoogleGenerativeAIEmbeddings(
-        model="models/gemini-embedding-001",
-        google_api_key=os.getenv("GEMINI_API_KEY")
-    )
+    from embedder import LocalEmbeddings
+    embeddings = LocalEmbeddings()
+    collection = _open_collection("aria_memory")
 except Exception as e:
     print(f"⚠️ Warning: Failed to initialize ChromaDB. Semantic memory disabled. Error: {e}")
     collection = None
@@ -79,7 +98,7 @@ def _guest_collection():
     """The current guest's OWN ChromaDB collection — isolated per user (`mem_<user>`)."""
     if chroma_client is None:
         return None
-    return chroma_client.get_or_create_collection(name=f"mem_{safe_id(get_current_user())}")
+    return _open_collection(f"mem_{safe_id(get_current_user())}")
 
 def _add_memory(fact: str) -> str:
     if is_guest():
@@ -90,7 +109,7 @@ def _add_memory(fact: str) -> str:
             return "Memory isn't available right now."
         try:
             col.add(ids=[uuid.uuid4().hex], documents=[fact],
-                    embeddings=[embeddings.embed_query(fact)])
+                    embeddings=embeddings.embed_documents([fact]))
             return f"Got it — I'll remember that: {fact}"
         except Exception as e:
             return f"Failed to add memory: {str(e)}"
@@ -203,27 +222,6 @@ def _norm(text: str) -> str:
     return " ".join((text or "").lower().split())
 
 
-_EMBED_BATCH = 50
-
-
-def _embed_all(texts: list) -> list:
-    """Embed in batches, waiting out the Gemini free tier's per-minute quota when it bites."""
-    vectors = []
-    for i in range(0, len(texts), _EMBED_BATCH):
-        chunk = texts[i:i + _EMBED_BATCH]
-        for attempt in range(4):
-            try:
-                # RETRIEVAL_QUERY: how every stored vector has always been made (embed_query).
-                vectors += embeddings.embed_documents(chunk, task_type="RETRIEVAL_QUERY")
-                break
-            except Exception as e:
-                if attempt == 3 or "RESOURCE_EXHAUSTED" not in str(e):
-                    raise
-                print("Embedding quota hit — waiting a minute…")
-                time.sleep(61)
-    return vectors
-
-
 def store_facts(facts, added: str, source: str = "compaction") -> int:
     """Embed owner facts into ChromaDB, each tagged with the date it was learned (`added`,
     YYYY-MM-DD) so search results show their age. Exact duplicates of a stored fact are
@@ -240,7 +238,7 @@ def store_facts(facts, added: str, source: str = "compaction") -> int:
             new.append(fact)
     if not new:
         return 0
-    vectors = _embed_all(new)
+    vectors = embeddings.embed_documents(new)
     collection.add(ids=[uuid.uuid4().hex for _ in new], documents=new, embeddings=vectors,
                    metadatas=[{"added": added, "source": source} for _ in new])
     for fact in new:

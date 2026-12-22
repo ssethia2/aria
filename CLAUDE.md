@@ -40,7 +40,7 @@ Interfaces — `telegram_bot.py` (phone, long-polling), `imessage_bot.py` (iMess
 - **Never commit secrets** — `.env`, `credentials.json`, `token*.json`, `profile.json` are gitignored, as is `application_files/` (the resume). Keep them so.
 
 ## Runtime/generated artifacts (gitignored — don't commit)
-`chroma_db/`, `cold_storage/`, `reports/`, `daily_scratchpad.txt`, `daily_conversation.jsonl`, `decisions.jsonl` (what each background judge saw and said), `aria_calendar.db`, `aria_checkpoints.db` (LangGraph conversation checkpoints), `token*.json`.
+`chroma_db/`, `cold_storage/`, `reports/`, `daily_scratchpad.txt`, `daily_conversation.jsonl`, `decisions.jsonl` (what each background judge saw and said), `trial.jsonl` (what a model on trial said to the same questions, `trial.py`), `aria_calendar.db`, `aria_checkpoints.db` (LangGraph conversation checkpoints), `token*.json`.
 
 ## Known rough edges
 - If the GCS allowlist can't load, `send_email` fail-safes to sending nothing (by design, ADR 0003). The morning job now fail-louds via `notify.send_telegram`, but interactive sends can still silently no-op — check logs for `SECURITY BLOCK`.

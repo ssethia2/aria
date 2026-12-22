@@ -152,12 +152,15 @@ def ask(judge: str, llm=None, record: bool = True, **fields) -> str:
             from llm_router import get_llm
             llm = get_llm(temperature=0, tier=tier)
     from llm_router import reply_text
-    text = reply_text(llm.invoke(template.format(**fields)))
+    prompt = template.format(**fields)
+    text = reply_text(llm.invoke(prompt))
     if not isinstance(text, str):
         text = str(text)
     if record:
         import decisions
+        import trial
         decisions.record(judge, fields, text)
+        trial.put(judge, prompt, fields, text)
     return text
 
 

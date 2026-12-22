@@ -22,21 +22,23 @@ New interfaces and skills build on `agent_core.py`; new monitors subclass `Monit
 
 `get_llm(tier=...)` returns a LangChain chat model with a built-in fallback chain (LangChain `.with_fallbacks()`), so a rate-limit or outage degrades instead of breaking. Four tiers map model strength to task:
 
-- **heavy** — Opus 5.5 → Sonnet 5.5 → Gemini — the owner's API chat agent (the subscription brain's stand-in, so the same model) and the browser
-- **standard** — Sonnet 5.5 → Opus 5.5 → Gemini — guests' chat agent, drafting applications, photos
+- **heavy** — Opus 5.5 → Sonnet 5.5 → backup — the owner's API chat agent (the subscription brain's stand-in, so the same model) and the browser
+- **standard** — Sonnet 5.5 → Opus 5.5 → backup — guests' chat agent, drafting applications, photos
 - **daily** — Sonnet 5.5 on the owner's Claude subscription → the standard chain — the few bigger background jobs a day: the briefing, nightly compaction, reconcile (ADR 0015). Without `ARIA_BRAIN=subscription` it is the standard tier
-- **light** — Haiku 5.5 → Gemini (free tier) — the background judges (email screening, heads-ups, nudges, reflections) and the chat fast path
+- **light** — Haiku 5.5 → backup — the background judges (email screening, heads-ups, nudges, reflections) and the chat fast path
+
+The backup is an open model on sealed hardware (Tinfoil) when `TINFOIL_API_KEY` is set, over a connection that checks the hardware's proof before anything is sent and fails if it can't; without that key it is Gemini's free tier ([ADR 0016](adr/0016-sealed-or-local-never-a-free-tier.md)). To try another model on the background judges' real questions, `trial.py` asks it alongside the one she acts on and only writes its answers down.
 
 The 5.5 models think before answering, so a reply can start with thinking blocks: read replies with `reply_text()`, never `.content` as a string. The API agent rebuilds its system prompt on every call, which changes the prefix a replayed thinking block is bound to, so the router asks the API to drop such a block rather than reject the request (`prefix_mismatch_behavior: drop_block`).
 
-The chat agent's large, stable system+tools prefix is **prompt-cached** (the live timestamp is isolated in an uncached block so it can't bust the cache), cutting input cost dramatically on multi-turn chats. When a chain link starts failing, the user is alerted on Telegram once per model per day (except the light tier, whose fall-through to free Gemini is low-stakes). See [ADR 0001](adr/0001-claude-gemini-fallback.md).
+The chat agent's large, stable system+tools prefix is **prompt-cached** (the live timestamp is isolated in an uncached block so it can't bust the cache), cutting input cost dramatically on multi-turn chats. When a chain link starts failing, the user is alerted on Telegram once per model per day (except the light tier, whose fall-through is low-stakes). See [ADR 0001](adr/0001-claude-gemini-fallback.md).
 
 ## Memory (`memory.py` + `nightly_compaction.py`)
 
 Two tiers over a static profile — see [ADR 0002](adr/0002-3tier-memory.md) and [ADR 0008](adr/0008-retire-cold-storage-tier.md), which retired the original cold-storage tier:
 
 1. **Tier 1 — working memory.** `add_memory` appends raw facts to `daily_scratchpad.txt` instantly (no embedding on the hot path), and every exchange with the owner is appended to `daily_conversation.jsonl` ([ADR 0010](adr/0010-conversations-are-memory.md)).
-2. **Tier 2 — semantic memory.** `nightly_compaction.py` LLM-distills the scratchpad and the day's conversations into durable facts and stores them in ChromaDB (`chroma_db/`) via `memory.store_facts()`, each dated by when it was noted, then wipes the scratchpad. The distillation **filters**: facts about the user are kept; operational log lines (engine actions, fired reminders) are discarded. The store is uncapped — nothing is summarized away.
+2. **Tier 2 — semantic memory.** `nightly_compaction.py` LLM-distills the scratchpad and the day's conversations into durable facts and stores them in ChromaDB (`chroma_db/`) via `memory.store_facts()`, embedded on this machine (`embedder.py`), each dated by when it was noted, then wipes the scratchpad. The distillation **filters**: facts about the user are kept; operational log lines (engine actions, fired reminders) are discarded. The store is uncapped — nothing is summarized away.
 
 Each substantive owner message reaches the brain with `memory.recall()` prepended (dated matches, no tool call needed). `search_memory` reads Tier 1 (the scratchpad, plus logged exchanges that match the query) plus the top 5 Tier-2 matches, each shown with its date so the newer of two conflicting facts wins. `profile.json` is static identity.
 
@@ -111,11 +113,13 @@ webvoice/                Browser/phone voice client (Live in-browser) + FastAPI 
 main.py / morning_run.py Scheduled briefing (fail-loud delivery)
 llm_router.py            Tiered, fallback-aware model factory
 memory.py                Profile + ChromaDB semantic memory + memory tools
+embedder.py              Text to vectors for memory search, on this machine
 people.py                People model
 instructions.py          Standing-instructions registry
 engine.py                Proactivity engine + all monitors
 situation.py             Mail and calendar around each open commitment (the task's other moving parts)
 decisions.py             What each background judge was shown and said (14 days, local); explain / replay
+trial.py                 Another model answering the judges' real questions beside hers, only written down
 matters.py               What is in motion in his life and where each matter stands; folded from every email
 moments.py               Anticipation layer: calendar moments, touchpoints, pre-heads-up legwork
 clock.py                 Whose clock she keeps: the host's, or on a server the zone of where he says he is

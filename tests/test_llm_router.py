@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import llm_router
 
@@ -105,9 +105,53 @@ class TestOpenModel(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "OPENROUTER_API_KEY"):
                 llm_router.get_llm(model="qwen/qwen4-35b-a3b")
 
-    def test_no_tier_uses_one(self):
-        names = [n for specs in llm_router.TIERS.values() for n, _ in specs]
-        self.assertFalse([n for n in names if "/" in n])
+    def test_nothing_is_sent_until_the_hardware_has_proved_itself(self):
+        class Unproven(Exception):
+            pass
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": "k"}), \
+                patch.object(llm_router, "_sealed_connection", side_effect=Unproven) as check:
+            m = llm_router._open_model("tinfoil/gpt-oss-120b", 0)
+            check.assert_not_called()                       # building one doesn't connect
+            with self.assertRaises(Exception) as failed:
+                m.invoke("hello")
+        self.assertIsInstance(failed.exception.__cause__, Unproven)
+
+    def test_a_request_goes_to_the_router_that_proved_itself(self):
+        import httpx
+        sent = []
+
+        def answer(request):
+            sent.append(request)
+            return httpx.Response(200, json={"id": "1", "object": "chat.completion", "created": 1, "model": "m",
+                                             "choices": [{"index": 0, "finish_reason": "stop",
+                                                          "message": {"role": "assistant", "content": "ok"}}]})
+        sealed = MagicMock(base_url="https://router-7.example/",
+                           http_client=httpx.Client(transport=httpx.MockTransport(answer)))
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": "k"}), \
+                patch.object(llm_router, "_sealed_connection", return_value=sealed):
+            self.assertEqual(llm_router._open_model("tinfoil/gpt-oss-120b", 0).invoke("hello").content, "ok")
+        self.assertEqual(str(sent[0].url), "https://router-7.example/v1/chat/completions")
+        self.assertEqual(sent[0].headers["host"], "router-7.example")
+        self.assertIn(b"hello", sent[0].content)
+
+    def test_the_unchecked_async_connection_is_shut(self):
+        import asyncio
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": "k"}):
+            m = llm_router._open_model("tinfoil/gpt-oss-120b", 0)
+        with self.assertRaises(Exception) as failed:
+            asyncio.run(m.ainvoke("hello"))
+        self.assertIn("synchronously", str(failed.exception.__cause__))
+
+    def test_the_backup_is_sealed_when_there_is_a_key_for_it(self):
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": "k", "ARIA_BACKUP_MODEL": ""}), \
+                patch.object(llm_router, "_gemini") as gemini:
+            self.assertEqual(llm_router._backup(0).model_name, "deepseek-v4-1-flash")
+            gemini.assert_not_called()
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": ""}), patch.object(llm_router, "_gemini") as gemini:
+            llm_router._backup(0)
+            gemini.assert_called_once()
+        for tier, specs in llm_router.TIERS.items():
+            self.assertIs(specs[-1][1], llm_router._backup, tier)
 
 
 class TestReplyText(unittest.TestCase):

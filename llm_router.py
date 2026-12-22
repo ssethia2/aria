@@ -4,27 +4,29 @@ Every module gets its model via get_llm(tier=...) — never a provider SDK direc
 tiers, each an ordered chain that falls through on error/rate-limit (LangChain
 .with_fallbacks), so a quota wall or outage degrades instead of breaking:
 
-  heavy    : Opus 5.5 -> Sonnet 5.5 -> Gemini   (agentic multi-step: browser, complex)
-  standard : Sonnet 5.5 -> Opus 5.5 -> Gemini   (chat agent, insight, news, compaction)
+  heavy    : Opus 5.5 -> Sonnet 5.5 -> backup   (agentic multi-step: browser, complex)
+  standard : Sonnet 5.5 -> Opus 5.5 -> backup   (guests' chat, photos, application answers)
   daily    : Sonnet 5.5 on the owner's Claude subscription, then the standard chain
              (the few bigger background jobs a day: the briefing, nightly compaction,
              reconcile; ADR 0015). Without ARIA_BRAIN=subscription it is standard.
-  light    : Haiku 5.5 -> Gemini                (high-frequency screening + the chat
-             fast-path: cheap, RELIABLE Haiku first. Gemini's free tier is only a
-             fallback — its 20-requests/day cap is far too small to lead with, and
-             doing so silently starved the agent down to free-tier scraps.)
+  light    : Haiku 5.5 -> backup                (high-frequency screening + the chat
+             fast-path: cheap, reliable Haiku)
+
+The backup is an open model on sealed hardware (Tinfoil) when TINFOIL_API_KEY is set, and
+Gemini's free tier when it isn't (_backup; ADR 0016).
 
 Adding a provider (Groq/OpenRouter free models, etc.) = one more (name, factory) entry
 in a chain; the fallback machinery is provider-agnostic.
 
 When a chain link fails at invoke time the user is told via Telegram (once per model per
-day) — EXCEPT the light tier, whose fall-through to free-tier Gemini is low-stakes and
-stays silent. Model lineup current as of 2026-11.
+day) — EXCEPT the light tier, whose fall-through is low-stakes and stays silent. Model lineup current as of 2026-11.
 """
 import json
 import os
+import threading
 from datetime import date
 
+import httpx
 from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -73,12 +75,51 @@ def _gemini(t):
     return ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=t)
 
 
-def _open_model(model, t):
-    """An open-weight model, by name. No tier uses one: the evals ask for one (--on).
+SEALED_URL = "https://inference.tinfoil.sh/v1"
+_sealed = None
+_sealed_lock = threading.Lock()
 
-    "tinfoil/gpt-oss-120b" runs on Tinfoil, inside hardware its operator can't read. This is
-    the plain address, which is fine for invented scenarios; real data would need their client,
-    which checks the hardware's proof before sending anything.
+
+def _sealed_connection():
+    """The connection to Tinfoil, open only to hardware that has proved what it runs. Their
+    client checks that proof (signed by the chip, for published code) before it sends anything,
+    ties every request to it, and checks again when it expires. If it can't, the call fails:
+    nothing goes to an address that hasn't proved itself."""
+    global _sealed
+    with _sealed_lock:
+        if _sealed is None:
+            from tinfoil import RouterHTTPClient
+            _sealed = RouterHTTPClient(timeout=180)
+        return _sealed
+
+
+class _SealedTransport(httpx.BaseTransport):
+    """Sends through the checked connection, which is made on the first request: a chain that
+    only holds a sealed model as its last resort shouldn't wait for the check to be built."""
+
+    def handle_request(self, request):
+        sealed = _sealed_connection()
+        host = httpx.URL(sealed.base_url)        # whichever of their routers proved itself
+        headers = [(k, v) for k, v in request.headers.raw if k.lower() != b"host"]
+        return sealed.http_client.send(httpx.Request(
+            request.method, request.url.copy_with(host=host.host, port=host.port),
+            headers=headers, content=request.read()), stream=True)
+
+
+def _refuse_async():
+    """ChatOpenAI opens a second, unchecked connection for async calls. Nothing here makes
+    one, and nothing may by accident."""
+    def refuse(request):
+        raise RuntimeError("sealed models are called synchronously only")
+    return httpx.AsyncClient(transport=httpx.MockTransport(refuse))
+
+
+def _open_model(model, t):
+    """An open-weight model, by name: what the evals ask for (--on), the trial beside the
+    background judges (shadow.py), and the last resort when Claude is down (_backup).
+
+    "tinfoil/gpt-oss-120b" runs on Tinfoil, inside hardware its operator can't read, over a
+    connection that checks this first (_sealed_connection; ADR 0016).
 
     Any other name is an OpenRouter id (e.g. "qwen/qwen4-35b-a3b"), only on hosts that keep
     nothing they are sent (zdr) and don't collect data; with none available the call fails
@@ -89,8 +130,9 @@ def _open_model(model, t):
             raise ValueError("TINFOIL_API_KEY is not set in .env")
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=model.split("/", 1)[1], api_key=key, temperature=t,
-                          base_url="https://inference.tinfoil.sh/v1", max_tokens=16000,
-                          timeout=180)
+                          base_url=SEALED_URL, max_tokens=16000, timeout=180,
+                          http_client=httpx.Client(transport=_SealedTransport(), timeout=180),
+                          http_async_client=_refuse_async())
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("OPENROUTER_API_KEY is not set in .env")
@@ -98,6 +140,14 @@ def _open_model(model, t):
     return ChatOpenAI(model=model, api_key=key, base_url="https://openrouter.ai/api/v1",
                       temperature=t, max_tokens=16000, timeout=180,
                       extra_body={"provider": {"zdr": True, "data_collection": "deny"}})
+
+
+def _backup(t):
+    """When every Claude model is down. With a Tinfoil key it is an open model on hardware
+    nobody can read; Gemini's free tier, which may use what it is sent, only without one."""
+    if os.getenv("TINFOIL_API_KEY"):
+        return _open_model(os.getenv("ARIA_BACKUP_MODEL") or "tinfoil/deepseek-v4-1-flash", t)
+    return _gemini(t)
 
 
 def _subscription(t):
@@ -114,10 +164,10 @@ def _on_subscription() -> bool:
 
 TIERS = {
     "heavy":    [("claude-opus-5-5", _opus), ("claude-sonnet-5-5", _sonnet),
-                 ("gemini-2.5-flash", _gemini)],
+                 ("the backup model", _backup)],
     "standard": [("claude-sonnet-5-5", _sonnet), ("claude-opus-5-5", _opus),
-                 ("gemini-2.5-flash", _gemini)],
-    "light":    [("claude-haiku-5-5", _haiku), ("gemini-2.5-flash", _gemini)],
+                 ("the backup model", _backup)],
+    "light":    [("claude-haiku-5-5", _haiku), ("the backup model", _backup)],
 }
 
 
@@ -194,17 +244,27 @@ def _get_whisper():
 
 
 def transcribe_audio(audio_bytes: bytes, mime_type: str = "audio/ogg") -> str:
-    """Transcribe a voice recording. Local Whisper first (no quota, offline, private);
-    Gemini multimodal as fallback. Lives here so provider access stays centralized."""
+    """Transcribe a voice recording. Local Whisper first (no quota, offline, private); then a
+    larger Whisper on sealed hardware, or Gemini without a Tinfoil key. Lives here so
+    provider access stays centralized."""
     import io
     try:
         segments, _info = _get_whisper().transcribe(io.BytesIO(audio_bytes))
         text = " ".join(s.text.strip() for s in segments).strip()
         if text:
             return text
-        print("[stt] local whisper heard nothing; trying Gemini")
+        print("[stt] local whisper heard nothing; trying the backup")
     except Exception as e:
-        print(f"[stt] local whisper failed ({e}); falling back to Gemini")
+        print(f"[stt] local whisper failed ({e}); trying the backup")
+
+    if os.getenv("TINFOIL_API_KEY"):
+        from openai import OpenAI
+        client = OpenAI(api_key=os.getenv("TINFOIL_API_KEY"), base_url=SEALED_URL, timeout=180,
+                        http_client=httpx.Client(transport=_SealedTransport(), timeout=180))
+        kind = mime_type.split(";")[0].split("/")[-1]
+        heard = client.audio.transcriptions.create(
+            model="whisper-large-v3-turbo", file=(f"voice.{kind}", audio_bytes, mime_type))
+        return (heard.text or "").strip()
 
     from google import genai
     from google.genai import types

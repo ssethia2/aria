@@ -12,7 +12,7 @@ Aria runs on your own machine with your own keys. The fastest path is `bash setu
 ## What it costs
 
 - **Anthropic.** Her background work (screening mail, the nudges, the briefing, the job scout) runs on the API. At one heavy user's volume it came to about **$11 a month**. Chat comes on top. With a Claude Pro or Max plan, set `ARIA_BRAIN=subscription` (see `.env.example`) and your chat runs on the plan instead of the API, as do the few bigger background jobs (the briefing, nightly memory, checking what is already handled), which are about three quarters of that $11. Otherwise chat is billed too: expect roughly as much again or more for daily use, depending on how much you talk to her. Ask her "what have you spent this month?" to see it.
-- **Gemini.** The free tier covers memory search and the backup model.
+- **The backup model**, for when Claude is down: set `TINFOIL_API_KEY` for an open model on hardware its operator can't read (cents), or `GEMINI_API_KEY` for Google's free tier, which may use what it is sent. Memory search runs on your own machine and needs neither.
 - **A machine that stays on.** Your own Mac or a Raspberry Pi costs nothing extra. A small cloud server (2 GB of memory is enough) is about $15 a month.
 
 ## The three required values
