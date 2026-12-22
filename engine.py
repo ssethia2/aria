@@ -195,13 +195,49 @@ def _pretty_day(iso: str) -> str:
     return f"{d.strftime('%a %b')} {d.day}"
 
 
-def already_tracked(what: str, open_items: list, who: str = ""):
+_AMOUNT = re.compile(r"(?:[$€£]|\b(?:usd|eur|gbp)\s?)\s?(\d[\d,]*(?:\.\d{1,2})?)", re.I)
+_PAYMENT = re.compile(r"\b(pay|pays|paid|paying|(?:auto-?)?payments?|auto-?pay|bills?|statement|"
+                      r"invoice|installments?)\b", re.I)
+
+
+def _amounts(text: str) -> set:
+    return {round(float(n.replace(",", "")), 2) for n in _AMOUNT.findall(text or "")}
+
+
+def _other_payment(what: str, who: str, due, c: dict) -> bool:
+    """Whether these are two different payments. Every payment notice shares its words
+    ("payment", "covers", "account"), so on words alone one tracked payment stands in for
+    every other bill. The amount decides when both name one; otherwise the due date or the payee."""
+    if not (_PAYMENT.search(what) and _PAYMENT.search(c['description'])):
+        return False
+    ours, theirs = _amounts(what), _amounts(c['description'])
+    if ours and theirs:
+        return not ours & theirs
+    if due and c.get('due_date') and due != c['due_date'][:10]:
+        return True
+    payee, other = (EmailDigestMonitor._words(w or '') for w in (who, c.get('who')))
+    return bool(payee and other and not payee & other)
+
+
+def _shows_payment(c: dict, subject: str, snippet: str, sent: bool) -> bool:
+    """Whether this mail can close a payment item that names its amount: a notice has to name
+    the same amount, and the user's own words only mustn't name another."""
+    owed = _amounts(c['description'])
+    if not owed or not _PAYMENT.search(c['description']):
+        return True
+    named = _amounts(f"{subject} {snippet}")
+    return bool(owed & named) or (sent and not named)
+
+
+def already_tracked(what: str, open_items: list, who: str = "", due: str = None):
     """The open commitment that is already about this, if any: two distinctive words
-    shared. Keeps the background side from tracking a second copy of what the user told her."""
+    shared, and not a different payment. Keeps the background side from tracking a second
+    copy of what the user told her."""
     names = EmailDigestMonitor._words(who)    # a shared name alone isn't the same matter
     words = EmailDigestMonitor._words(what) - names
     for c in open_items:
-        if len(words & (EmailDigestMonitor._words(c['description']) - names)) >= 2:
+        if (len(words & (EmailDigestMonitor._words(c['description']) - names)) >= 2
+                and not _other_payment(what, who, due, c)):
             return c
     return None
 
@@ -468,7 +504,9 @@ An email proves a commitment DONE only when it shows THIS commitment complete:
 - the next stage, which can't happen until it's done (an interview invite from the company
   whose coding test it was).
 NOT proof: an email that's merely about the same topic, a reminder or deadline notice, an
-invitation to START it, or progress short of finishing. When in doubt, it is not proof.
+invitation to START it, or progress short of finishing. For a payment: a notice about a
+different one (another amount, account or company), or that it is scheduled or its statement is
+ready; only that THIS payment was made or posted is proof. When in doubt, it is not proof.
 
 Return ONLY a raw JSON array (no markdown), one object per commitment proven done:
 [{{"commitment_id": <number>, "email_id": "<email id>", "evidence": "<what the email shows, a few words>"}}]
@@ -729,7 +767,9 @@ Return [] if none."""
             c = open_items.get(cid)
             if not c or not email:
                 continue
-            if not self._email_names_it(c, email, offered):
+            if not (self._email_names_it(c, email, offered)
+                    and _shows_payment(c, email['subject'], email.get('snippet', ''),
+                                       email['direction'] == 'sent')):
                 _note("email-proof", f"rejected proof for #{cid} ({c['description']!r}): "
                                      f"email {email['subject']!r} doesn't name it")
                 continue
@@ -878,7 +918,7 @@ Return [] if none."""
                 # softly (source 'email'), unless the user is already tracking it themselves.
                 sender_name = email['sender'].split('<')[0].strip(' "') or email['sender']
                 dupe = already_tracked(what, commitment_manager.get_open_commitments(),
-                                       who=sender_name)
+                                       who=sender_name, due=due)
                 if dupe:
                     _note("email-screen", f"deadline in {email['subject']!r} ({what}, {due}) "
                                           f"not tracked: #{dupe['id']} already covers it")
@@ -1183,7 +1223,9 @@ same company: a recruiter's follow-up still wants an answer after the coordinato
 booked the interview.
 NOT done: mail merely about the same topic, a reminder, an invitation to start, the user's reply
 that leaves the thing itself still to do, or an event that is the thing the user must PREPARE
-for. When in doubt, it is not done.
+for. For a payment: a notice about a different one (another amount, account or company), or that
+it is scheduled or its statement is ready; it is done when THIS payment was made or posted.
+When in doubt, it is not done.
 
 Return ONLY a raw JSON array (no markdown), one object per commitment shown done:
 [{{"commitment_id": <number>, "source": "mail" or "calendar", "quote": "<the email subject or the calendar event title, copied exactly>", "evidence": "<what it shows, a few words, written TO the user: 'you', 'your'>"}}]
@@ -1333,6 +1375,9 @@ def reconcile(now: datetime = None) -> list:
             # Something the user is waiting on closes only on what THEY sent, after the user began waiting.
             if proof and c['kind'] == 'waiting_on' and not (
                     proof['direction'] == 'received' and newer):
+                proof = None
+            if proof and not _shows_payment(c, proof['subject'], proof['snippet'],
+                                            proof['direction'] == 'sent'):
                 proof = None
             source = ("your email" if proof and proof['direction'] == 'sent'
                       else (proof or {}).get('who', '').split('<')[0].strip(' "'))

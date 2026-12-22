@@ -156,7 +156,45 @@
   expect:
     count: 0
 
+- id: proof-one-payment-is-not-another
+  judge: email-proof
+  why: "A card payment was closed on the notice of a different one."
+  fields:
+    commitments: "#9 Make sure the $10.50 Northwind payment is covered (auto-pay is on) (due {{today+9}})"
+    emails:
+      - {id: p1, direction: received, from: "Northwind Bank <alerts@northwind.example>", subject: "Your Northwind Everyday card payment has posted", snippet: "We received your $19.25 payment for the card ending in 4410."}
+  expect:
+    count: 0
+
 # ---- reconcile: is this commitment already handled? ---------------------------------------
+
+- id: reconcile-one-payment-is-not-another
+  judge: reconcile
+  why: "A card payment was closed on a notice that a different one, for another amount, was scheduled."
+  fields:
+    commitments: "#9 [deadline] Make sure the $10.50 Northwind payment is covered (auto-pay is on) (due {{today+9}}) (tracked since {{today-8}} 12:33)"
+    situation: |
+      Mail from the last 21 days that may concern them, oldest first:
+        #9 Make sure the $10.50 Northwind payment is covered (tracked since {{today-8}}):
+          {{day:today-8}}, received from Northwind Bank: “Your statement is ready” — Your $10.50 payment is due and auto-pay is on.
+          {{day:today-2}}, received from Northwind Bank: “Your Northwind Everyday automatic payment is scheduled” — $19.25 will be taken from your account.
+  expect:
+    count: 0
+
+- id: reconcile-the-posted-payment-closes-its-item
+  judge: reconcile
+  why: "The notice that this very payment went through is what ends it."
+  fields:
+    commitments: "#9 [deadline] Make sure the $10.50 Northwind payment is covered (auto-pay is on) (due {{today-1}}) (tracked since {{today-12}} 12:33)"
+    situation: |
+      Mail from the last 21 days that may concern them, oldest first:
+        #9 Make sure the $10.50 Northwind payment is covered (tracked since {{today-12}}):
+          {{day:today-12}}, received from Northwind Bank: “Your statement is ready” — Your $10.50 payment is due and auto-pay is on.
+          {{day:today-1}}, received from Northwind Bank: “Your payment has posted” — We received your $10.50 payment. Thank you.
+  expect:
+    count: 1
+    items:
+      - {where: {commitment_id: 9}, has: {source: mail}}
 
 - id: reconcile-his-reply-closes-a-reply-owed
   judge: reconcile

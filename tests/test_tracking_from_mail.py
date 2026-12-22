@@ -67,6 +67,38 @@ class TestAlreadyTracked(unittest.TestCase):
         self.assertIsNone(engine.already_tracked("Send Sam Rivera the deck", self.OPEN, who="Sam Rivera"))
 
 
+class TestOnePaymentIsNotAnother(unittest.TestCase):
+    CARD = {"id": 9, "description": "Make sure the $10.50 Northwind payment is covered (auto-pay is on)",
+            "kind": "deadline", "who": "Northwind Bank", "due_date": "2026-12-07"}
+
+    def dupe(self, what, who, due):
+        return engine.already_tracked(what, [self.CARD], who=who, due=due)
+
+    def test_another_amount_date_or_payee_is_its_own_item(self):
+        for what, who, due in (
+                ("Make sure the bank account covers the $19.25 auto-payment", "Northwind Bank", "2026-12-07"),
+                ("Make sure your bank account covers the Globex payment", "Globex Life", "2026-12-15"),
+                ("Make sure the account covers the statement payment (auto-pay is on)", "Globex", "2026-12-07")):
+            self.assertIsNone(self.dupe(what, who, due), what)
+
+    def test_the_same_payment_is_still_one_item(self):
+        self.assertEqual(self.dupe("Make sure the $10.50 payment is covered", "Northwind Bank", "2026-12-05")["id"], 9)
+        self.assertEqual(self.dupe("Make sure the card payment is covered", "Northwind", "2026-12-07")["id"], 9)
+
+    def test_only_a_notice_of_this_amount_closes_it(self):
+        def shows(subject, snippet="", sent=False):
+            return engine._shows_payment(self.CARD, subject, snippet, sent)
+        self.assertTrue(shows("Payment posted", "Your payment of $10.50 has posted."))
+        self.assertFalse(shows("Payment posted", "Your payment of $19.25 has posted."))
+        self.assertFalse(shows("Your automatic payment is scheduled"))
+        self.assertTrue(shows("Re: card", "I paid it this morning", sent=True))
+        self.assertFalse(shows("Re: card", "I paid the $19.25 one", sent=True))
+
+    def test_amounts_are_compared_as_numbers_and_other_items_are_left_alone(self):
+        self.assertEqual(engine._amounts("$1,200 and $1200.00, USD 5"), {1200.0, 5.0})
+        self.assertTrue(engine._shows_payment({"description": "Send Kim the $500 quote"}, "Re: quote", "", False))
+
+
 class TestLapse(unittest.TestCase):
     def item(self, **kw):
         base = {"id": 1, "kind": "promise", "source": "sent", "due_date": None,
