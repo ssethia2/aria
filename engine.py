@@ -44,6 +44,7 @@ from dotenv import load_dotenv
 
 import jobs as _jobs
 import applications as _applications
+import apply as _apply
 import matters as _matters
 from notify import send_telegram
 
@@ -1976,6 +1977,7 @@ JUDGES = {
     "role-titles": (_jobs.TITLES_PROMPT, "light"),
     "role-fit": (_jobs.FIT_PROMPT, "light"),
     "applications-adopt": (_applications.ADOPT_PROMPT, "light"),
+    "application-answers": (_apply.ANSWERS_PROMPT, "standard"),
 }
 
 

@@ -107,6 +107,17 @@ def details(ats: str, token: str, posting: dict) -> str:
     return _plain((j or {}).get('content', ''))
 
 
+def posting(ats: str, token: str, posting_id: str):
+    """One open role {id, title, location, url, posted, text}, or None if it isn't listed."""
+    if ats == 'greenhouse':
+        p = _get(f'https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{posting_id}')
+        return p and {'id': str(p['id']), 'title': p.get('title', ''),
+                      'location': (p.get('location') or {}).get('name', ''),
+                      'url': p.get('absolute_url', ''), 'posted': p.get('first_published') or '',
+                      'text': _plain(p.get('content', ''))}
+    return next((p for p in postings(ats, token) or [] if p['id'] == str(posting_id)), None)
+
+
 def _slugs(company: str) -> list:
     """Board names a company is likely to use: 'Blue Door Labs' -> bluedoorlabs, blue-door-labs, bluedoor."""
     words = re.sub(r'[^a-z0-9 ]', ' ', company.lower()).split()

@@ -1,11 +1,12 @@
 """The chat side of their job search: what the user is looking for, which companies to watch, what
 the scout found and what the user thinks of each role (jobs.py), and their applications and where
 each one stands (applications.py)."""
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from langchain_core.tools import tool
 
 import applications
+import apply
 import jobs
 
 
@@ -112,3 +113,31 @@ def my_applications(which: str = "open") -> str:
         return applications.render(which)
     except Exception as e:
         return f"The applications sheet couldn't be reached ({e}). Try again shortly."
+
+
+@tool
+def prepare_application(role_or_link: str, again: bool = False) -> str:
+    """Fill in a job application for the user to check and send. Use it when the user asks you to
+    apply for a role or fill in its application. You draft every answer from their resume and what
+    they have answered before; they get the full draft in Telegram with a Submit button, and only
+    their tap sends it. You never submit an application yourself, with any tool. Works for
+    postings on Greenhouse, Lever and Ashby. Takes up to a minute.
+
+    Args:
+        role_or_link: a role the scout found (R12), or the posting's link.
+        again: true only when you were told they already applied and they say to go ahead anyway."""
+    return apply.prepare(role_or_link, again)
+
+
+@tool
+def answer_application(answers: Dict[str, str], application: str = "") -> str:
+    """Put the user's own answers into an application you prepared, or change an answer: they get
+    the updated draft. Only what the user told you, never your guess: these are often about pay,
+    visas or start dates.
+
+    Args:
+        answers: question number to answer, e.g. {"5": "No", "8": "Two weeks after an offer"}. When a
+            question lists choices, give the choice that says what they said. "" leaves an
+            optional one blank.
+        application: which one, when there are several (its number)."""
+    return apply.answer(answers, application)

@@ -15,8 +15,9 @@ load_dotenv()
 TELEGRAM_MSG_LIMIT = 4096
 
 
-def send_telegram(text: str) -> bool:
-    """Send a message to every allowlisted chat. Best-effort; never raises."""
+def send_telegram(text: str, buttons: list = None) -> bool:
+    """Send a message to every allowlisted chat. Best-effort; never raises. buttons: rows of
+    {text, callback_data}, put under the end of the message (telegram_bot.handle_callback)."""
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     raw_ids = os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "")
     chat_ids = [c.strip() for c in raw_ids.split(",") if c.strip()]
@@ -30,9 +31,11 @@ def send_telegram(text: str) -> bool:
     for chat_id in chat_ids:
         try:
             for i in range(0, len(text), TELEGRAM_MSG_LIMIT):
+                last = i + TELEGRAM_MSG_LIMIT >= len(text)
                 resp = requests.post(
                     f"https://api.telegram.org/bot{token}/sendMessage",
-                    json={"chat_id": chat_id, "text": text[i:i + TELEGRAM_MSG_LIMIT]},
+                    json={"chat_id": chat_id, "text": text[i:i + TELEGRAM_MSG_LIMIT]}
+                    | ({"reply_markup": {"inline_keyboard": buttons}} if buttons and last else {}),
                     timeout=15,
                 )
                 resp.raise_for_status()

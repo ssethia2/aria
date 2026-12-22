@@ -108,6 +108,7 @@ def _redirect():
     fails the same way in its own tests; the guard still covers it."""
     targets = {
         "agent_core": {"CHECKPOINT_DB_PATH": "aria_checkpoints.db"},
+        "apply": {"FILES_DIR": "application_files"},
         "cost_tracker": {"LOG_PATH": "cost_log.json"},
         "decisions": {"LOG_PATH": "decisions.jsonl"},
         "engine": {"STATE_PATH": "engine_state.json"},

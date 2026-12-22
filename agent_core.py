@@ -35,7 +35,8 @@ from people import remember_person, get_person, list_people
 from skills.weather_manager import get_weather
 from skills.research_manager import web_search, fetch_webpage
 from skills.job_search import (set_job_search, watch_companies, find_roles_now, job_leads,
-                               mark_role, track_application, my_applications)
+                               mark_role, track_application, my_applications,
+                               prepare_application, answer_application)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
 from skills.sheets_and_docs import (keep_table, list_kept, read_table, add_rows, update_rows,
                                     remove_rows, move_table, write_doc, read_doc,
@@ -262,6 +263,8 @@ def build_tools(guest=False):
         mark_role,
         track_application,
         my_applications,
+        prepare_application,
+        answer_application,
         keep_table,
         list_kept,
         read_table,
@@ -493,7 +496,10 @@ You have access to a semantic memory database and several active skills.
   day it sends them the ones that fit, each with an id like R12. `find_roles_now` looks
   right away; `job_leads` lists what it found. When the user reacts to a role ("applied to R12",
   "R9 is too junior"), record it with `mark_role` and their reason: their reasons are how the
-  scout learns what the user wants. Never apply for them; the links are for them. You also keep
+  scout learns what the user wants. When they ask you to apply to one or fill in its form,
+  `prepare_application` drafts it and sends them the draft with a Submit button; only their
+  tap submits it, so never say you applied. Pass on what the form still needs from them, and
+  put what they say in with `answer_application`; never answer for them. You also keep
   their applications and where each stands (applied, screening, interviewing, final, offer,
   or how it ended): most steps file themselves from their email, so `track_application` is
   only for news the user tells you about where one stands ("I applied to Northwind", "Acme said

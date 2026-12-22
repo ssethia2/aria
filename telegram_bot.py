@@ -46,7 +46,7 @@ _ACTIONS = [
     (('create_note', 'append_to_note', 'search_notes', 'read_note'), '📝 In your notes…'),
     (('get_weather',), '🌤 Checking the weather…'),
     (('set_job_search', 'watch_companies', 'find_roles_now', 'job_leads', 'mark_role',
-      'track_application', 'my_applications'),
+      'track_application', 'my_applications', 'prepare_application', 'answer_application'),
      '💼 On your job search…'),
     (('keep_table', 'list_kept', 'read_table', 'add_rows', 'update_rows', 'remove_rows'),
      '📋 In your sheets…'),
@@ -148,8 +148,70 @@ def _answer_callback(cq_id, text=None):
         print(f"[checklist] answer failed: {e}")
 
 
+def send_photo(chat_id, png: bytes):
+    try:
+        requests.post(f"{API}/sendPhoto", data={"chat_id": chat_id},
+                      files={"photo": ("page.png", png, "image/png")}, timeout=60)
+    except Exception as e:
+        print(f"[send error] photo: {e}")
+
+
+def _drop_buttons(chat_id, message_id):
+    try:
+        requests.post(f"{API}/editMessageReplyMarkup",
+                      json={"chat_id": chat_id, "message_id": message_id}, timeout=10)
+    except Exception as e:
+        print(f"[apply] couldn't clear the buttons: {e}")
+
+
+def _submit_application(chat_id, draft_id: int):
+    """Send an approved application, then say what the site said, with a picture of it."""
+    import apply
+    try:
+        with TypingPulse(chat_id):
+            told, picture = apply.submit_approved(draft_id)
+    except Exception as e:
+        print(f"[apply] {draft_id} failed: {e}")
+        told, picture = ("⚠️ Something broke before I could tell whether that application went "
+                         "through. Look for a confirmation email before trying again."), None
+    send_message(chat_id, told)
+    if picture:
+        send_photo(chat_id, picture)
+
+
+def _handle_application(cq, chat_id, allowed):
+    """The buttons under an application's review, and the one that sets the resume. This tap
+    is the only thing that sends an application (ADR 0014), so it must be the owner's own: in a
+    group, the chat being allowed says nothing about who tapped."""
+    import apply
+    if not allowed or str((cq.get("from") or {}).get("id", "")) not in allowed:
+        _answer_callback(cq["id"])
+        return
+    message_id = (cq.get("message") or {}).get("message_id")
+    what, _, rest = cq.get("data", "").partition(":")
+    if what == "resume":
+        _answer_callback(cq["id"])
+        _drop_buttons(chat_id, message_id)
+        send_message(chat_id, apply.use_resume(rest))
+    elif what == "noapply":
+        apply.drop(int(rest))
+        _answer_callback(cq["id"], "Okay, not sending it")
+        _drop_buttons(chat_id, message_id)
+    else:
+        draft_id, _, code = rest.partition(":")
+        why_not = apply.approve(int(draft_id), code)
+        _answer_callback(cq["id"], why_not or "Submitting…")
+        _drop_buttons(chat_id, message_id)
+        if why_not:
+            send_message(chat_id, why_not)
+        else:                                   # a minute's work: the bot keeps listening
+            threading.Thread(target=_submit_application, args=(chat_id, int(draft_id)),
+                             daemon=True).start()
+
+
 def handle_callback(cq, allowed):
-    """Handle a tapped checklist button: complete the commitment, ack, re-render in place."""
+    """Handle a tapped button: a checklist item (complete it, ack, re-render in place), or an
+    application's review."""
     cq_id = cq.get("id")
     data = cq.get("data", "")
     msg = cq.get("message") or {}
@@ -167,6 +229,12 @@ def handle_callback(cq, allowed):
             print(f"[checklist] complete failed: {e}")
             _answer_callback(cq_id, "Couldn't update — try again")
         send_checklist(chat_id, message_id=message_id)
+    elif data.split(":", 1)[0] in ("apply", "noapply", "resume"):
+        try:
+            _handle_application(cq, chat_id, allowed)
+        except Exception as e:
+            print(f"[apply] button failed: {e}")
+            _answer_callback(cq_id, "That didn't work; nothing was sent")
     else:
         _answer_callback(cq_id)
 
@@ -361,7 +429,22 @@ def read_document(doc: dict, caption: str) -> str:
     data = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/"
                         f"{info['result']['file_path']}", timeout=60).content
     text, pages = documents.text_of(data, mime, name)
+    _offer_as_resume(data, name, caption)
     return documents.compose_message(name, pages, text, caption)
+
+
+def _offer_as_resume(data: bytes, name: str, caption: str):
+    """A PDF that looks like a resume gets a button to make it the one attached to applications."""
+    import apply
+    if not apply.looks_like_resume(name, caption):
+        return
+    try:
+        from notify import send_telegram
+        code = apply.offer_resume(data, name)
+        send_telegram(f"Should I attach {name} when I fill in job applications for you?",
+                      buttons=[[{"text": "Use this as my resume", "callback_data": f"resume:{code}"}]])
+    except Exception as e:
+        print(f"[apply] couldn't keep the resume: {e}")
 
 
 def compose_photo_message(seen: str, caption: str) -> str:
@@ -434,6 +517,15 @@ def main():
         n = repair_thread(agent, chat_id)
         if n:
             print(f"[startup] repaired {n} dangling tool-call(s) in chat {chat_id}")
+
+    try:
+        import apply
+        from notify import send_telegram
+        cut_short = apply.recover()
+        if cut_short:
+            send_telegram(cut_short)
+    except Exception as e:
+        print(f"[apply] startup check failed: {e}")
 
     offset = None
     print("🎙️  Aria is live on Telegram. Press Ctrl+C to stop.")

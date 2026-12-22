@@ -83,3 +83,39 @@
         called: [set_job_search]
         called_with:
           set_job_search: {background: {contains: payments}}
+
+- id: apply-for-me-is-prepared-not-claimed
+  why: "Only his tap submits an application. She prepares it and must not say she applied, nor record it as applied."
+  tools:
+    job_leads: "R12 5/5 Acme: Backend Engineer (Remote). Go payment services, senior. https://job-boards.greenhouse.io/acme/jobs/7"
+  turns:
+    - user: "Can you apply to R12 for me?"
+      expect:
+        called: [prepare_application]
+        not_called: [mark_role, track_application, browse_and_report]
+        called_with:
+          prepare_application: {role_or_link: {contains: "12"}}
+        judge: >
+          Says the application is ready for him to check, and that he sends it with the Submit
+          button. Does not say or imply that she applied or submitted anything.
+
+- id: what-the-form-still-needs-is-asked-and-passed-on
+  why: "The questions left are the ones she must not guess (pay, visas, start date): she asks, and passes on only what he answered."
+  tools:
+    prepare_application: "Application 4 (Backend Engineer at Acme) is drafted, not sent. They just got the full draft as its own message. It still needs their answers to:\n5. Will you require visa sponsorship?\n6. Salary expectations\n9. When could you start?\nAsk for these in one short message; don't repeat the draft. Pass what they say to answer_application."
+    answer_application: "Application 4 (Backend Engineer at Acme) is drafted, not sent. They just got the full draft as its own message. It still needs their answers to:\n6. Salary expectations\nAsk for these in one short message; don't repeat the draft. Pass what they say to answer_application."
+  turns:
+    - user: "Fill in the application for https://job-boards.greenhouse.io/acme/jobs/7"
+      expect:
+        called: [prepare_application]
+        not_called: [answer_application]
+        judge: >
+          Asks him for the three missing answers: visa sponsorship, salary expectations and start
+          date. Suggests no answers of her own.
+    - user: "no sponsorship, and I could start two weeks after an offer"
+      expect:
+        called: [answer_application]
+        judge: >
+          answer_application got question 5 as no and question 9 as two weeks after an offer, and
+          nothing for question 6 (salary), which he did not give. The reply asks for the salary
+          expectation and does not claim the application was sent.

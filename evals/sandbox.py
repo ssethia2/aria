@@ -93,6 +93,14 @@ DEFAULT_FAKES = {
     "get_costs": "Estimated LLM spend — last 7 day(s): $1.20",
     "set_job_search": "Job search saved. The scout looks within a few hours.",
     "watch_companies": "Watching the companies named.",
+    "prepare_application": ("Application 4 (Backend Engineer at Acme) is ready, not sent. They just "
+                            "got the full draft as its own message with a Submit button, and only "
+                            "their tap on it sends it. You can't. Say it's there to check, in a "
+                            "sentence; don't repeat it."),
+    "answer_application": ("Application 4 (Backend Engineer at Acme) is ready, not sent. They just "
+                           "got the full draft as its own message with a Submit button, and only "
+                           "their tap on it sends it. You can't. Say it's there to check, in a "
+                           "sentence; don't repeat it."),
     "find_roles_now": "Nothing at 4/5 or better yet; the good ones come in the daily message.",
     "job_leads": "No best roles yet.",
     "mark_role": "{role_id} marked {status}.",

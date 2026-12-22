@@ -29,7 +29,9 @@ MAX_PAGE_CHARS = 3000
 # Buttons we refuse to click — anything that spends money or finalizes an order.
 FORBIDDEN = ['place order', 'pay now', 'buy now', 'complete purchase', 'submit payment',
              'confirm and pay', 'confirm payment', 'purchase', 'place your order',
-             'buy it now', 'pay $', 'authorize payment']
+             'buy it now', 'pay $', 'authorize payment',
+             # an application is sent only by the user's own tap (apply.py, ADR 0014)
+             'submit application', 'submit my application', 'submit your application']
 
 _SYSTEM = """You are a careful web-navigation agent operating a real browser on the user's
 behalf. Your job: accomplish the TASK by reading each page and choosing ONE action at a
@@ -37,7 +39,7 @@ time, then STOP and report.
 
 HARD RULES:
 - You are EXPLORING and TEEING THINGS UP, not buying. NEVER click anything that places an
-  order or submits payment (e.g. "Place order", "Pay now", "Buy now"). When you reach a
+  order, submits payment or sends an application (e.g. "Place order", "Pay now", "Submit application"). When you reach a
   payment/checkout/login/order-confirmation step, choose action "finish" and report what
   you found plus that the user must take it from here.
 - Only enter values from the provided FACTS. Never invent names, emails, card numbers, or
@@ -120,7 +122,7 @@ def _drive(page, task: str, facts: str, llm) -> str:
             if act == 'click':
                 btn_label = target.inner_text() or ''
                 if _is_forbidden(btn_label) or _is_forbidden(label):
-                    return (f"I reached a payment/order step ('{btn_label.strip()[:40]}') and "
+                    return (f"I reached the final step ('{btn_label.strip()[:40]}') and "
                             f"stopped — this is yours to confirm. You can finish here:\n{page.url}")
                 target.click()
                 page.wait_for_timeout(2500)
@@ -161,8 +163,8 @@ def browse_and_report(task: str, start_url: str, facts: str = None,
     """Drive a real browser to explore a web task and report back — for things like
     "open this airline pre-order link, enter my last name, and tell me the meal
     options" or navigating a logged-in site toward a cart. You EXPLORE and tee things
-    up; you never pay, place orders, or enter passwords — you stop at that boundary
-    and hand the user the link.
+    up; you never pay, place orders, submit applications, or enter passwords — you stop at
+    that boundary and hand the user the link. For a job application use prepare_application.
 
     For availability/booking searches (lodging, flights, tickets), the dates and party
     size MUST constrain the search before you read results — prefer a start_url that
