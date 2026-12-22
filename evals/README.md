@@ -20,6 +20,7 @@ python3 -m evals --brain api        # exercise the API brain instead (bills the 
 python3 -m evals --live-context     # use copies of YOUR real profile/rules/people
 python3 -m evals --list
 python3 -m evals --only judges      # the background judges only (cents, about a minute)
+python3 -m evals --judges-on qwen/qwen4-35b-a3b  # the same judges on an open model
 python3 -m evals --replay reconcile # re-ask a judge its recent REAL questions (see below)
 ```
 
@@ -111,6 +112,11 @@ chat scenario never reaches them.
 A scenario with `judge:` (in `evals/scenarios/judges.yaml`) gives one judge exactly what
 it would be shown and checks the verdict. It runs through `engine.ask`, so the prompt and
 model tier are production's (`engine.JUDGES`). Nothing is fetched and nothing is recorded.
+
+`--judges-on MODEL` asks the same questions of an open-weight model through OpenRouter
+(`OPENROUTER_API_KEY` in `.env`), to see whether one could take the judges over. Only hosts
+that keep nothing are used, there is no fallback to hide a failure, Claude still grades, and
+only the invented scenarios are sent: it refuses `--replay` and `--live-context`.
 
 ```yaml
 - id: reconcile-the-event-he-must-prepare-for-closes-nothing

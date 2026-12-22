@@ -31,6 +31,8 @@ PRICES = {
     "claude-sonnet-4-6": (3.0, 15.0),
     "claude-haiku-4-5":  (1.0, 5.0),
     "gemini-2.5-flash":  (0.0, 0.0),
+    "qwen4-35b-a3b":     (0.06, 0.36),      # open models via OpenRouter: price varies by host
+    "qwen3.5-9b":        (0.10, 0.15),
 }
 # Anthropic cache economics relative to the input rate: reads ~0.1x; writes 2x at the 1h TTL
 # Aria uses (ARIA_CACHE_TTL=1h). Used only when usage carries cache token details.

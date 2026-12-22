@@ -416,16 +416,21 @@ def _grade_verdict(rubric, why, fields, reply, tier="standard"):
         return False, f"judge unavailable ({type(e).__name__}: {str(e)[:120]})"
 
 
-def run_judge_scenario(sc: dict, today: date, judge_tier="standard") -> dict:
+def run_judge_scenario(sc: dict, today: date, judge_tier="standard", judges_on=None) -> dict:
     """One background judgment, asked exactly as the engine asks it. Shaped like a chat
-    scenario's result (one 'turn') so reporting and regression tracking are shared."""
+    scenario's result (one 'turn') so reporting and regression tracking are shared.
+    judges_on: the open model that answers instead; the grader stays on Claude."""
     import engine
     sc = resolve(sc, today)
     expect = sc.get("expect") or {}
     reply, fails, judged, t0 = "", [], None, time.time()
     try:
         fields = judge_fields(sc["judge"], sc.get("fields") or {}, today)
-        reply = engine.ask(sc["judge"], record=False, **fields)
+        llm = None
+        if judges_on:
+            from llm_router import get_llm
+            llm = get_llm(temperature=0, model=judges_on)
+        reply = engine.ask(sc["judge"], llm=llm, record=False, **fields)
         fails = check_verdict(expect, engine._parse_llm_json(reply), reply)
         if expect.get("judge"):
             ok, reason = _grade_verdict(expect["judge"], sc.get("why"), fields, reply, judge_tier)
@@ -435,7 +440,7 @@ def run_judge_scenario(sc: dict, today: date, judge_tier="standard") -> dict:
     except Exception as e:
         fails = [f"judge raised {type(e).__name__}: {str(e)[:300]}"]
     turn = {"user": f"[{sc['judge']}]", "reply": reply, "path": "judge",
-            "served_by": engine.JUDGES[sc["judge"]][1], "calls": [], "failures": fails,
+            "served_by": judges_on or engine.JUDGES[sc["judge"]][1], "calls": [], "failures": fails,
             "judge": judged, "seconds": round(time.time() - t0, 1), "fallback": None}
     return {"passed": not fails, "turns": [turn], "brain": None, "log": ""}
 
@@ -542,9 +547,9 @@ def _respond(agent, thread_id: str, text: str, use_quick: bool):
 
 
 def run_scenario(sc: dict, brain: str, trial: int, today: date, use_quick=True,
-                 judge_tier="standard", live_context=False) -> dict:
+                 judge_tier="standard", live_context=False, judges_on=None) -> dict:
     if sc.get("judge"):
-        return run_judge_scenario(sc, today, judge_tier)
+        return run_judge_scenario(sc, today, judge_tier, judges_on)
     from evals.sandbox import Sandbox
     sc = resolve(sc, today)
     thread_id = f"eval-{sc['id']}-t{trial}"
@@ -641,6 +646,9 @@ def main(argv=None) -> int:
                     help="which brain to test (default: whatever ARIA_BRAIN in .env says)")
     ap.add_argument("--trials", type=int, default=1, help="runs per scenario (flakiness)")
     ap.add_argument("--judge-tier", default="standard", choices=["light", "standard", "heavy"])
+    ap.add_argument("--judges-on", metavar="MODEL",
+                    help="run the background judges on an open model by its OpenRouter id, "
+                         "e.g. qwen/qwen4-35b-a3b (invented scenarios only; Claude grades)")
     ap.add_argument("--no-quick", action="store_true", help="skip the fast path")
     ap.add_argument("--live-context", action="store_true",
                     help="use copies of YOUR real profile/rules/people instead of fixtures")
@@ -658,10 +666,16 @@ def main(argv=None) -> int:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(ROOT, ".env"))
 
+    if args.judges_on and (args.replay or args.live_context):
+        ap.error("--judges-on sends invented scenarios only: not with --replay or --live-context")
     if args.replay:
         return replay(args.replay, args.last)
 
     scenarios = load_scenarios()
+    if args.judges_on:
+        if not os.getenv("OPENROUTER_API_KEY"):
+            ap.error("--judges-on needs OPENROUTER_API_KEY in .env")
+        scenarios = [s for s in scenarios if s.get("judge")]
     if args.only:
         q = args.only.lower()
         scenarios = [s for s in scenarios if q in s["id"].lower() or q in s["area"].lower()]
@@ -677,7 +691,8 @@ def main(argv=None) -> int:
     wanted = args.brain if args.brain != "env" else (
         "subscription" if os.getenv("ARIA_BRAIN", "").lower() == "subscription" else "api")
     print(f"Aria evals: {len(scenarios)} scenario(s) × {args.trials} trial(s), "
-          f"brain={wanted}, {today.isoformat()}\n")
+          f"{'judges on ' + args.judges_on if args.judges_on else 'brain=' + wanted}, "
+          f"{today.isoformat()}\n")
 
     spend0, t_start = _total_spend(), time.time()
     results, brains_seen, fallback_turns = {}, set(), 0
@@ -685,7 +700,8 @@ def main(argv=None) -> int:
         runs = []
         for trial in range(args.trials):
             r = run_scenario(sc, args.brain, trial, today, use_quick=not args.no_quick,
-                             judge_tier=args.judge_tier, live_context=args.live_context)
+                             judge_tier=args.judge_tier, live_context=args.live_context,
+                             judges_on=args.judges_on)
             runs.append(r)
             if r["brain"]:
                 brains_seen.add(r["brain"])
@@ -711,7 +727,7 @@ def main(argv=None) -> int:
     full = sum(1 for r in results.values() if r["passed"] == r["trials"])
     spend = _total_spend() - spend0
     elapsed = time.time() - t_start
-    brain = "/".join(sorted(brains_seen)) or "judges"
+    brain = "/".join(sorted(brains_seen)) or args.judges_on or "judges"
 
     prev = _previous_results(brain, set(results))
     regressions, fixes = [], []

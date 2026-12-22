@@ -307,6 +307,23 @@ class TestSandbox(unittest.TestCase):
                           brain_sdk.STATE_PATH), orig)
 
 
+class TestJudgesOnAnOpenModel(unittest.TestCase):
+    def test_the_open_model_answers_the_judge(self):
+        with patch("llm_router.get_llm", return_value="open") as get, \
+                patch("engine.ask", return_value="[]") as ask:
+            r = H.run_judge_scenario({"judge": "email-screen", "fields": {}, "expect": {}},
+                                           date(2026, 12, 3), judges_on="qwen/x")
+        self.assertEqual(get.call_args.kwargs["model"], "qwen/x")
+        self.assertEqual(ask.call_args.kwargs["llm"], "open")
+        self.assertEqual(r["turns"][0]["served_by"], "qwen/x")
+
+    def test_real_mail_never_goes_with_it(self):
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}), patch("sys.stderr"):
+            for extra in (["--replay", "chase"], ["--live-context"]):
+                with self.assertRaises(SystemExit):
+                    H.main(["--judges-on", "qwen/x"] + extra)
+
+
 class TestRegressionHistory(unittest.TestCase):
     def test_each_scenario_compares_to_its_own_latest_result(self):
         import json, tempfile

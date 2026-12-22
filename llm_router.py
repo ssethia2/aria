@@ -63,6 +63,19 @@ def _gemini(t):
     return ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=t)
 
 
+def _open_model(model, t):
+    """An open-weight model by its OpenRouter id (e.g. "qwen/qwen4-35b-a3b"), only on hosts
+    that keep nothing they are sent (zdr) and don't collect data; with none available the
+    call fails rather than going elsewhere. No tier uses one: the evals ask for one by name."""
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        raise ValueError("OPENROUTER_API_KEY is not set in .env")
+    from langchain_openai import ChatOpenAI
+    return ChatOpenAI(model=model, api_key=key, base_url="https://openrouter.ai/api/v1",
+                      temperature=t, max_tokens=16000, timeout=180,
+                      extra_body={"provider": {"zdr": True, "data_collection": "deny"}})
+
+
 TIERS = {
     "heavy":    [("claude-opus-5-5", _opus), ("claude-sonnet-5-5", _sonnet),
                  ("gemini-2.5-flash", _gemini)],
@@ -205,14 +218,19 @@ def reply_text(response) -> str:
     return content or ""
 
 
-def get_llm(temperature=0, tier="standard"):
+def get_llm(temperature=0, tier="standard", model=None):
     """Return a tiered ChatModel with built-in fallbacks. See module docstring for tiers.
-    Carries a cost-tracking callback so every call's token usage is recorded (cost_tracker)."""
-    specs = TIERS.get(tier, TIERS["standard"])
-    chain = []
-    for name, factory in specs:
-        chain.append((name, lambda t=temperature, f=factory: f(t)))
-    built = _build_chain(chain, alert=(tier != "light"))
+    Carries a cost-tracking callback so every call's token usage is recorded (cost_tracker).
+    model: an open-weight model to use instead of a tier, with no fallback, so what is
+    measured is that model and never another answering for it."""
+    if model:
+        built = _open_model(model, temperature)
+    else:
+        specs = TIERS.get(tier, TIERS["standard"])
+        chain = []
+        for name, factory in specs:
+            chain.append((name, lambda t=temperature, f=factory: f(t)))
+        built = _build_chain(chain, alert=(tier != "light"))
     try:
         from cost_tracker import CostTrackingHandler
         return built.with_config(callbacks=[CostTrackingHandler()])

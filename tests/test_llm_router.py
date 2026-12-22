@@ -71,6 +71,25 @@ class TestLineup(unittest.TestCase):
             self.assertIn("thinking-binding-controls-2026-08-01", m.betas)
 
 
+class TestOpenModel(unittest.TestCase):
+    def test_it_goes_only_to_hosts_that_keep_nothing_and_has_no_fallback(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "k"}):
+            m = llm_router._open_model("qwen/qwen4-35b-a3b", 0)
+            built = llm_router.get_llm(model="qwen/qwen4-35b-a3b")
+        self.assertEqual(m.extra_body["provider"], {"zdr": True, "data_collection": "deny"})
+        self.assertIn("openrouter.ai", str(m.openai_api_base))
+        self.assertFalse(hasattr(built.bound, "fallbacks"))
+
+    def test_without_a_key_it_says_so(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
+            with self.assertRaisesRegex(ValueError, "OPENROUTER_API_KEY"):
+                llm_router.get_llm(model="qwen/qwen4-35b-a3b")
+
+    def test_no_tier_uses_one(self):
+        names = [n for specs in llm_router.TIERS.values() for n, _ in specs]
+        self.assertFalse([n for n in names if "/" in n])
+
+
 class TestReplyText(unittest.TestCase):
     def test_skips_thinking_blocks(self):
         msg = type("M", (), {"content": [
