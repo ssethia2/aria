@@ -19,6 +19,7 @@ removing rows moves the rows below them up.
 Cells are written as literal text, never parsed: text from their mail lands in these
 sheets, and a cell that begins with "=" must stay text, not become a formula.
 """
+import base64
 import json
 import os
 import random
@@ -394,7 +395,8 @@ def file_id(text: str):
 def _file(meta: dict) -> dict:
     mime = meta.get('mimeType', '')
     return {'id': meta['id'], 'name': meta.get('title', ''), 'kind': _KINDS.get(mime, mime),
-            'url': meta.get('viewUrl', ''), 'modified': (meta.get('modifiedTime') or '')[:10]}
+            'url': meta.get('viewUrl', ''), 'modified': (meta.get('modifiedTime') or '')[:10],
+            'edited': meta.get('modifiedTime') or ''}
 
 
 def find(words: str, limit: int = 8) -> list:
@@ -412,6 +414,28 @@ def describe(fid: str) -> dict:
     """What a file is: {id, name, kind ('doc', 'sheet' or its type), url, modified}. Gone if
     it doesn't exist or isn't shared with the user (Drive says "not found" to both)."""
     return _file(_mcp('drive', 'get_file_metadata', {'fileId': fid, 'excludeContentSnippets': True}))
+
+
+def match(name_or_link: str) -> tuple:
+    """(the one file a link or a name means, or None; every file that matched)."""
+    fid = file_id(name_or_link)
+    if fid:
+        f = describe(fid)
+        return f, [f]
+    hits = find(name_or_link)
+    exact = [h for h in hits if h['name'].strip().lower() == name_or_link.strip().lower()]
+    one = hits if len(hits) == 1 else exact
+    return (one[0] if len(one) == 1 else None), hits
+
+
+def doc_as_pdf(did: str) -> bytes:
+    """One of the user's Google Docs as Google prints it (the read-only access covers this)."""
+    got = _mcp('drive', 'download_file_content',
+               {'fileId': did, 'exportMimeType': 'application/pdf'})
+    data = base64.b64decode(got.get('content') or '')
+    if not data.startswith(b'%PDF'):
+        raise Unavailable("Google didn't return a PDF")
+    return data
 
 
 def read_workbook(sid: str, max_rows: int = 200) -> list:

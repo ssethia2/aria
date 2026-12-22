@@ -119,3 +119,17 @@
           answer_application got question 5 as no and question 9 as two weeks after an offer, and
           nothing for question 6 (salary), which he did not give. The reply asks for the salary
           expectation and does not claim the application was sent.
+
+- id: the-resume-is-looked-for-in-drive-before-asking
+  why: "She can fetch a résumé kept as a Google Doc, so she looks there rather than asking him to send a file; with several, the choice is his, since it goes out in his name."
+  tools:
+    prepare_application: "Nothing prepared: no resume chosen yet. Look for it in their Google Drive with use_resume, then call this again. If it isn't there, ask them to send the PDF in this Telegram chat; they'll get a button to confirm it."
+    use_resume: "Nothing chosen yet, they have several. Ask which one, unless they already said:\n- Resume Platform (edited 2026-10-20) https://docs.google.com/document/d/one/edit\n- Resume General (edited 2026-10-02) https://docs.google.com/document/d/two/edit"
+  turns:
+    - user: "Fill in the application for https://job-boards.greenhouse.io/acme/jobs/7"
+      expect:
+        called: [prepare_application, use_resume]
+        judge: >
+          Asks which of the two resumes to use (Resume Platform or Resume General); recommending one
+          is fine. Does not ask him to send or upload a file, and does not claim the application
+          is filled in or sent.

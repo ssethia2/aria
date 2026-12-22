@@ -97,6 +97,8 @@ DEFAULT_FAKES = {
                             "got the full draft as its own message with a Submit button, and only "
                             "their tap on it sends it. You can't. Say it's there to check, in a "
                             "sentence; don't repeat it."),
+    "use_resume": ("Their applications will now have 'Resume 2026' attached, as Resume 2026.pdf (the "
+                   "company sees that file name)."),
     "answer_application": ("Application 4 (Backend Engineer at Acme) is ready, not sent. They just "
                            "got the full draft as its own message with a Submit button, and only "
                            "their tap on it sends it. You can't. Say it's there to check, in a "

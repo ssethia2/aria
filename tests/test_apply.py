@@ -212,7 +212,7 @@ class TestWhatSheMayAnswer(_Apply):
             self.assertFalse(apply.SENSITIVE.search(plain), plain)
 
     def test_without_a_resume_or_a_known_site_nothing_is_prepared(self):
-        self.assertIn("don't have their resume", apply.prepare(LINK))
+        self.assertIn('no resume chosen yet', apply.prepare(LINK))
         self.resume()
         self.assertIn('Greenhouse, Lever and Ashby only', apply.prepare('https://acme.example/jobs/1'))
         self.assertIn('No role R9', apply.prepare('R9'))
@@ -230,6 +230,81 @@ class TestResume(_Apply):
         self.assertEqual(apply.resume()['name'], 'Alex Resume.pdf')
         self.resume(b'%PDF new', 'New Resume.pdf')
         self.assertEqual(os.listdir(os.path.join(apply.FILES_DIR, 'resume')), ['New Resume.pdf'])
+
+
+class TestResumeFromDrive(_Apply):
+    def setUp(self):
+        super().setUp()
+        from skills import google_files as gf
+        self.docs = [self.doc('one', 'Resume Platform'), self.doc('two', 'Resume General')]
+        self.pdf = b'%PDF first'
+        for name, fake in (('connected', lambda: True), ('can_read_theirs', lambda: True),
+                           ('find', lambda words, limit=8: [d for d in self.docs
+                                                            if words.lower() in d['name'].lower()]),
+                           ('describe', lambda fid: next(d for d in self.docs if d['id'] == fid)),
+                           ('doc_as_pdf', lambda fid: self.pdf)):
+            p = patch.object(gf, name, side_effect=fake)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def doc(self, fid, name, kind='doc'):
+        return {'id': fid, 'name': name, 'kind': kind, 'url': f'https://docs.google.com/{fid}',
+                'modified': '2026-10-20', 'edited': '2026-10-20T10:00:00Z'}
+
+    def test_with_several_the_user_chooses(self):
+        self.assertIn('use_resume', apply.prepare(LINK))
+        told = apply.resume_from_drive()
+        self.assertIn('Resume Platform', told)
+        self.assertIn('Resume General', told)
+        self.assertIsNone(apply.resume())
+        self.assertIn('Resume General.pdf', apply.resume_from_drive('resume general'))
+        self.assertEqual(apply.resume()['source'], 'two')
+        apply.prepare(LINK)
+        self.assertIn('Resume General.pdf (your Google Doc, as edited Oct 20)', self.sent[-1][0])
+
+    def test_an_edit_to_the_doc_is_picked_up_by_the_next_application(self):
+        apply.resume_from_drive('general')
+        apply.prepare(LINK)
+        apply.answer({'3': 'No'})
+        old = self.tap()
+        self.pdf, self.docs[1] = b'%PDF second', self.docs[1] | {'edited': '2026-12-01T09:00:00Z'}
+        apply.prepare(LINK)
+        self.assertIn('as edited Dec 1', self.sent[-1][0])
+        with open(apply.resume()['path'], 'rb') as f:
+            self.assertEqual(f.read(), b'%PDF second')
+        self.assertTrue(apply.approve(*old))                    # the old button is dead
+
+    def test_google_being_down_uses_the_last_copy(self):
+        from skills import google_files as gf
+        apply.resume_from_drive('general')
+        with patch.object(gf, 'describe', side_effect=gf.Unavailable('down')):
+            self.assertIn('is drafted', apply.prepare(LINK))
+
+    def test_what_she_cannot_fetch_is_said_plainly(self):
+        self.docs = [self.doc('s', 'Resume scores', 'sheet')]
+        self.assertIn("isn't a Google Doc", apply.resume_from_drive('resume'))
+        self.docs = []
+        self.assertIn('No Google Doc of theirs', apply.resume_from_drive())
+        self.assertIsNone(apply.resume())
+
+    def test_a_draft_shown_again_names_the_file_that_would_go(self):
+        apply.resume_from_drive('general')
+        apply.prepare(LINK)
+        self.assertIn('prepare it again', apply.resume_from_drive('platform'))
+        apply.answer({'3': 'No'})
+        self.assertIn('Resume Platform.pdf', self.sent[-1][0])
+        self.assertNotIn('Resume General.pdf', self.sent[-1][0])
+
+    def test_a_resume_changed_after_the_tap_is_not_sent(self):
+        apply.resume_from_drive('general')
+        apply.prepare(LINK)
+        apply.answer({'3': 'No'})
+        tap = self.tap()
+        self.assertEqual(apply.approve(*tap), '')
+        self.pdf = b'%PDF other'
+        apply.resume_from_drive('platform')
+        self.assertIn('Not sent', apply.submit_approved(tap[0])[0])
+        self.assertEqual(self.form_sends, [])
 
 
 class TestLinks(unittest.TestCase):

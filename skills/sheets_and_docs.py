@@ -245,19 +245,13 @@ def read_google_file(name_or_link: str) -> str:
                 f"the user's own needs the sign-in redone once, with {_RESIGN}.")
     max_rows = 200
     try:
-        fid = gf.file_id(name_or_link)
-        if fid:
-            f = gf.describe(fid)
-        else:
-            hits = gf.find(name_or_link)
-            if not hits:
-                return f"No Google Doc or Sheet of the user's has {name_or_link!r} in its name."
-            exact = [h for h in hits if h['name'].strip().lower() == name_or_link.strip().lower()]
-            if len(hits) > 1 and len(exact) != 1:
-                return ("Several of the user's files match; nothing was read yet:\n"
-                        + "\n".join(f"- {h['kind']}: {h['name']} (edited {h['modified']}) {h['url']}"
-                                    for h in hits))
-            f = exact[0] if exact else hits[0]
+        f, hits = gf.match(name_or_link)
+        if not hits:
+            return f"No Google Doc or Sheet of the user's has {name_or_link!r} in its name."
+        if not f:
+            return ("Several of the user's files match; nothing was read yet:\n"
+                    + "\n".join(f"- {h['kind']}: {h['name']} (edited {h['modified']}) {h['url']}"
+                                for h in hits))
         if f['kind'] == 'doc':
             body = gf.read_doc(f['id'])
         elif f['kind'] == 'sheet':

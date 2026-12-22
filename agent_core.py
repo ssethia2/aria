@@ -36,7 +36,7 @@ from skills.weather_manager import get_weather
 from skills.research_manager import web_search, fetch_webpage
 from skills.job_search import (set_job_search, watch_companies, find_roles_now, job_leads,
                                mark_role, track_application, my_applications,
-                               prepare_application, answer_application)
+                               prepare_application, answer_application, use_resume)
 from skills.notes_manager import create_note, append_to_note, search_notes, read_note
 from skills.sheets_and_docs import (keep_table, list_kept, read_table, add_rows, update_rows,
                                     remove_rows, move_table, write_doc, read_doc,
@@ -265,6 +265,7 @@ def build_tools(guest=False):
         my_applications,
         prepare_application,
         answer_application,
+        use_resume,
         keep_table,
         list_kept,
         read_table,

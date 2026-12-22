@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -113,6 +114,10 @@ def _conn():
     conn.execute('''CREATE TABLE IF NOT EXISTS application_files (
         kind TEXT PRIMARY KEY,                  -- resume | pending (sent, not yet confirmed)
         name TEXT NOT NULL, sha TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL)''')
+    have = {c['name'] for c in conn.execute('PRAGMA table_info(application_files)')}
+    for column in ('source', 'edited'):         # the Google Doc it was made from, and as of when
+        if column not in have:
+            conn.execute(f'ALTER TABLE application_files ADD COLUMN {column} TEXT')
     return conn
 
 
@@ -136,23 +141,32 @@ def looks_like_resume(name: str, caption: str = '') -> bool:
     return name.lower().endswith('.pdf') and bool(re.search(r'\b(resume|résumé|cv)\b', words))
 
 
-def offer_resume(data: bytes, name: str) -> str:
-    """Keep a file the user sent until they say it is the resume to use; returns the code
-    their button carries. The company sees the file's own name, so it is kept."""
+def _keep(kind: str, data: bytes, name: str, source: str = None, edited: str = None) -> str:
+    """Store a file as the resume in use, or as pending; returns its sha. The company sees the
+    file's own name, so it is kept."""
     import documents
     text, _ = documents.text_of(data, 'application/pdf', name)
     name = re.sub(r'[^\w .()-]', '_', os.path.basename(name))[-100:]
     sha = hashlib.sha256(data).hexdigest()
-    os.makedirs(os.path.join(FILES_DIR, 'pending'), mode=0o700, exist_ok=True)
-    path = _path('pending', name)
+    os.makedirs(os.path.join(FILES_DIR, kind), mode=0o700, exist_ok=True)
+    for old in os.listdir(os.path.join(FILES_DIR, kind)):
+        os.remove(_path(kind, old))
+    path = _path(kind, name)
     with open(path, 'wb') as f:
         f.write(data)
     os.chmod(path, 0o600)
     with closing(_conn()) as conn:
-        conn.execute("INSERT OR REPLACE INTO application_files VALUES ('pending', ?, ?, ?, ?)",
-                     (name, sha, text, _now()))
+        conn.execute("INSERT OR REPLACE INTO application_files (kind, name, sha, text, at, source, "
+                     "edited) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (kind, name, sha, text, _now(), source, edited))
         conn.commit()
-    return sha[:12]
+    return sha
+
+
+def offer_resume(data: bytes, name: str) -> str:
+    """Keep a file the user sent until they say it is the resume to use; returns the code
+    their button carries."""
+    return _keep('pending', data, name)[:12]
 
 
 def use_resume(code: str) -> str:
@@ -160,15 +174,77 @@ def use_resume(code: str) -> str:
         row = conn.execute("SELECT * FROM application_files WHERE kind = 'pending'").fetchone()
         if not row or row['sha'][:12] != code:
             return "That isn't the last file you sent. Send me the resume again?"
-        os.makedirs(os.path.join(FILES_DIR, 'resume'), mode=0o700, exist_ok=True)
-        for old in os.listdir(os.path.join(FILES_DIR, 'resume')):
-            os.remove(_path('resume', old))
-        os.replace(_path('pending', row['name']), _path('resume', row['name']))
-        conn.execute("INSERT OR REPLACE INTO application_files VALUES ('resume', ?, ?, ?, ?)",
-                     (row['name'], row['sha'], row['text'], _now()))
+    with open(_path('pending', row['name']), 'rb') as f:
+        _keep('resume', f.read(), row['name'])
+    os.remove(_path('pending', row['name']))
+    with closing(_conn()) as conn:
         conn.execute("DELETE FROM application_files WHERE kind = 'pending'")
         conn.commit()
     return f"Done: I'll attach {row['name']} to your applications."
+
+
+def _from_doc(f: dict):
+    from skills import google_files
+    _keep('resume', google_files.doc_as_pdf(f['id']), f"{f['name'][:90]}.pdf", f['id'], f['edited'])
+
+
+def resume_from_drive(which: str = '') -> str:
+    """Use one of the user's Google Docs as the resume, as a PDF. The Doc is looked at again for
+    each application, so what goes out is how it reads then."""
+    from skills import google_files as gf
+    try:
+        if not gf.connected() or not gf.can_read_theirs():
+            return ("You can't see their Google Drive yet. They connect it once with `python3 "
+                    "auth_google.py --files`, or they can send the resume as a PDF here.")
+        for words in [which] if which.strip() else ['resume', 'cv']:
+            f, hits = gf.match(words)
+            docs = [h for h in hits if h['kind'] == 'doc']
+            f = f or (docs[0] if len(docs) == 1 else None)
+            if hits:
+                break
+        if f and f['kind'] != 'doc':
+            return (f"{f['name']!r} isn't a Google Doc, and those are all you can fetch from their "
+                    f"Drive. They can send it here as a PDF instead.")
+        if not f and not docs:
+            return (f"No Google Doc of theirs has {which or 'resume'!r} in its name. If it's a PDF or "
+                    f"Word file in Drive you can't open it: ask them to send the PDF here, or for "
+                    f"the Doc's name.")
+        if not f:
+            return ("Nothing chosen yet, they have several. Ask which one, unless they already "
+                    "said:\n" + "\n".join(f"- {h['name']} (edited {h['modified']}) {h['url']}"
+                                          for h in docs))
+        _from_doc(f)
+    except gf.Gone:
+        return "That file doesn't exist, or it isn't shared with them."
+    except (gf.NotConnected, gf.Unavailable) as e:
+        return f"Google Drive couldn't be read ({e}). Try again shortly."
+    d = _latest()
+    stale = (f" Application {d['id']} was drafted before this: prepare it again "
+             f"({d['posting_url']}).") if d else ''
+    return (f"Their applications will now have {f['name']!r} attached, as {resume()['name']} (the "
+            f"company sees that file name).{stale}")
+
+
+def _fresh(cv: dict) -> dict:
+    """The resume as their Google Doc reads now, if it came from one. When Google can't be
+    reached the last copy is used; the review says how old it is."""
+    if cv['source']:
+        from skills import google_files
+        try:
+            f = google_files.describe(cv['source'])
+            if f['edited'] != cv['edited']:
+                _from_doc(f)
+                return resume()
+        except Exception as e:
+            print(f"[apply] the resume's Google Doc wasn't checked: {e}")
+    return cv
+
+
+def _file_line(cv) -> str:
+    if not cv:
+        return "(no resume on file)"
+    return cv['name'] + (f" (your Google Doc, as edited {_day(cv['edited'][:10])})"
+                         if cv['source'] and cv['edited'] else '')
 
 
 def resume():
@@ -300,8 +376,9 @@ def prepare(what: str, again: bool = False) -> str:
     the model should know: the review itself goes to the user directly."""
     cv = resume()
     if not cv:
-        return ("Nothing prepared: you don't have their resume file yet. Ask them to send the PDF "
-                "in this Telegram chat; they'll get a button to confirm it's the one to use.")
+        return ("Nothing prepared: no resume chosen yet. Look for it in their Google Drive with "
+                "use_resume, then call this again. If it isn't there, ask them to send the PDF in "
+                "this Telegram chat; they'll get a button to confirm it.")
     lead, url = _find(what)
     if not url:
         return f"No role {what}. job_leads lists them, or ask for the posting's link."
@@ -335,6 +412,7 @@ def prepare(what: str, again: bool = False) -> str:
     if odd:
         return (f"Not prepared: the form needs another file ({'; '.join(odd)}), which you can't "
                 f"attach. They can apply at {form_url}")
+    cv = _fresh(cv)
     import jobs
     company = (lead or {}).get('company') or jobs._company_name(board)
     remembered = _remembered()
@@ -421,7 +499,7 @@ def digest(d: dict) -> str:
 def _line(n: int, a: dict, f: dict) -> str:
     said = '; '.join(a['answer']) if isinstance(a['answer'], list) else a['answer']
     if a['from'] == 'file':
-        said = a['note']
+        said = _file_line(resume())             # the file that would go, not the one drafted from
     tag = {'written': ' (I wrote this)'}.get(a['from'], f" ({a['note']})" if a['from'] in
                                              ('remembered', 'user') else '')
     return f"{n}. {f['label']}\n→ {said}{tag}"
@@ -488,8 +566,9 @@ def approve(draft_id: int, code: str) -> str:
     if d['status'] != 'ready' or digest(d) != code:
         return "That draft has changed since this message. Use the newest one."
     with closing(_conn()) as conn:
-        claimed = conn.execute("UPDATE application_drafts SET status = 'sending', updated_at = ? "
-                               "WHERE id = ? AND status = 'ready'", (_now(), draft_id)).rowcount
+        claimed = conn.execute("UPDATE application_drafts SET status = 'sending', detail = ?, "
+                               "updated_at = ? WHERE id = ? AND status = 'ready'",
+                               (code, _now(), draft_id)).rowcount
         conn.commit()
     return '' if claimed else "That one is already being sent."
 
@@ -514,9 +593,23 @@ def submit_approved(draft_id: int) -> tuple:
     if not d or d['status'] != 'sending':
         raise PermissionError("an application is sent only after the user approves it")
     name = f"{d['role']} at {d['company']}"
+    # Its own copy, checked against what was approved: the resume in use may change meanwhile.
+    folder = os.path.join(FILES_DIR, f"sending-{draft_id}")
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        path = shutil.copy(cv['path'], folder)
+        with open(path, 'rb') as f:
+            same = hashlib.sha256(f.read()).hexdigest() == cv['sha'] and digest(d) == d['detail']
+    except (OSError, TypeError):
+        same = False
+    if not same:
+        shutil.rmtree(folder, ignore_errors=True)
+        _end(draft_id, 'changed', 'the resume changed')
+        return (f"Not sent: {name}. Your resume changed just as you tapped. Ask me to prepare it "
+                f"again."), None
     try:
         got = form.send(d['form_url'], d['fields'],
-                        {k: a['answer'] for k, a in d['answers'].items()}, {'resume': cv['path']})
+                        {k: a['answer'] for k, a in d['answers'].items()}, {'resume': path})
     except form.FormError as e:
         _end(draft_id, 'changed', str(e))
         return f"Not sent: {name}. {e}", None
@@ -526,6 +619,8 @@ def submit_approved(draft_id: int) -> tuple:
         return (f"⚠️ {name}: something broke while I was sending it, and I can't tell whether it "
                 f"went through. Look for a confirmation email before trying again: "
                 f"{d['form_url']}"), None
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
     outcome, detail = got['outcome'], got['detail']
     _end(draft_id, outcome, detail)
     print(f"[apply] application {draft_id}: {outcome} ({detail[:120]})")

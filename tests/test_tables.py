@@ -539,7 +539,8 @@ class TestReadingTheirOwn(unittest.TestCase):
         self.assertIn("trashed = false", q)
         self.assertTrue(args["excludeContentSnippets"])
         self.assertEqual(hits, [{"id": "d1", "name": "Kim's resume", "kind": "doc",
-                                 "url": "https://docs.example/d1", "modified": "2026-11-02"}])
+                                 "url": "https://docs.example/d1", "modified": "2026-11-02",
+                                 "edited": "2026-11-02T10:00:00Z"}])
 
     def test_a_workbook_is_read_tab_by_tab(self):
         def mcp(product, tool, args):

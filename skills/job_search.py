@@ -130,6 +130,18 @@ def prepare_application(role_or_link: str, again: bool = False) -> str:
 
 
 @tool
+def use_resume(name_or_link: str = "") -> str:
+    """Choose the resume attached to the user's job applications, from their Google Drive: their
+    Google Doc is attached as a PDF. Use it when prepare_application says there's no resume, or
+    when they name a different one to use. (A PDF they send in Telegram has its own button.)
+
+    Args:
+        name_or_link: the Doc's link or name. Leave it empty to look for one; when there are
+            several you get the list, and they choose."""
+    return apply.resume_from_drive(name_or_link)
+
+
+@tool
 def answer_application(answers: Dict[str, str], application: str = "") -> str:
     """Put the user's own answers into an application you prepared, or change an answer: they get
     the updated draft. Only what the user told you, never your guess: these are often about pay,
