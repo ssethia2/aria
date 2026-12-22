@@ -2,6 +2,8 @@
 Offline. Run: python3 -m unittest discover tests
 """
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -69,6 +71,31 @@ class TestRecordAndSummary(unittest.TestCase):
     def test_record_never_raises(self):
         with patch.object(ct, "estimate_cost", side_effect=RuntimeError("boom")):
             ct.record("claude-opus-4-8", 1, 1)   # must swallow, not raise
+
+
+class TestSeveralProcesses(unittest.TestCase):
+    """The bot, the briefing and eval runs write the same log."""
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), "cost_log.json")
+
+    def test_none_loses_what_another_wrote(self):
+        code = ("import sys, cost_tracker as c; c.LOG_PATH = sys.argv[1]\n"
+                "for _ in range(60): c.record(sys.argv[2], 1, 1)")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        runs = [subprocess.Popen([sys.executable, "-c", code, self.path, f"m{i}"], cwd=root)
+                for i in range(4)]
+        self.assertEqual([r.wait(60) for r in runs], [0] * 4)
+        with patch.object(ct, "LOG_PATH", self.path):
+            got = ct.summary(1)["by_model"]
+        self.assertEqual({m: v["calls"] for m, v in got.items()}, {f"m{i}": 60 for i in range(4)})
+
+    def test_an_unreadable_log_is_kept_aside(self):
+        with open(self.path, "w") as f:
+            f.write('{"2026-12-01": {"m": ')
+        with patch.object(ct, "LOG_PATH", self.path):
+            ct.record("m", 1, 1)
+            self.assertEqual(ct.summary(1)["by_model"]["m"]["calls"], 1)
+        self.assertTrue(os.path.exists(self.path + ".broken"))
 
 
 class TestUsageCapture(unittest.TestCase):

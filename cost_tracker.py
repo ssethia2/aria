@@ -7,6 +7,8 @@ the free Gemini tier records $0, so you can see the engine's move off paid model
 
 View it:  python3 cost_tracker.py [days]   or the owner-only get_costs agent tool.
 """
+import contextlib
+import fcntl
 import os
 import json
 import threading
@@ -70,9 +72,19 @@ def estimate_cost(model, input_tokens=0, output_tokens=0, cache_read=0, cache_cr
 
 def _load() -> dict:
     try:
-        return json.loads(open(LOG_PATH).read())
+        with open(LOG_PATH) as f:
+            return json.load(f)
     except Exception:
         return {}
+
+
+@contextlib.contextmanager
+def _one_writer():
+    """One writer at a time across processes too: the bot, the briefing and eval runs share
+    this file, and two at once used to read it half-written and start it over."""
+    with _lock, open(LOG_PATH + ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 def record(model, input_tokens=0, output_tokens=0, cache_read=0, cache_creation=0):
@@ -81,8 +93,10 @@ def record(model, input_tokens=0, output_tokens=0, cache_read=0, cache_creation=
     try:
         usd = estimate_cost(model, input_tokens, output_tokens, cache_read, cache_creation)
         today = date.today().isoformat()
-        with _lock:
+        with _one_writer():
             data = _load()
+            if not data and os.path.exists(LOG_PATH):       # unreadable: keep it, don't erase it
+                os.replace(LOG_PATH, LOG_PATH + ".broken")
             # prune anything older than KEEP_DAYS
             cutoff = (date.today() - timedelta(days=KEEP_DAYS)).isoformat()
             data = {d: v for d, v in data.items() if d >= cutoff}
@@ -96,8 +110,9 @@ def record(model, input_tokens=0, output_tokens=0, cache_read=0, cache_creation=
             m["cache_read"] += cache_read
             m["cache_creation"] += cache_creation
             m["usd"] = round(m["usd"] + usd, 6)
-            with open(LOG_PATH, "w") as f:
+            with open(LOG_PATH + ".new", "w") as f:
                 json.dump(data, f)
+            os.replace(LOG_PATH + ".new", LOG_PATH)         # a reader sees all of it or the old one
     except Exception as e:
         print(f"[cost] record failed (non-fatal): {e}")
 
