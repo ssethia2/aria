@@ -307,12 +307,12 @@ class TestSandbox(unittest.TestCase):
                           brain_sdk.STATE_PATH), orig)
 
 
-class TestJudgesOnAnOpenModel(unittest.TestCase):
+class TestOnAnOpenModel(unittest.TestCase):
     def test_the_open_model_answers_the_judge(self):
         with patch("llm_router.get_llm", return_value="open") as get, \
                 patch("engine.ask", return_value="[]") as ask:
             r = H.run_judge_scenario({"judge": "email-screen", "fields": {}, "expect": {}},
-                                           date(2026, 12, 3), judges_on="qwen/x")
+                                           date(2026, 12, 3), open_model="qwen/x")
         self.assertEqual(get.call_args.kwargs["model"], "qwen/x")
         self.assertEqual(ask.call_args.kwargs["llm"], "open")
         self.assertEqual(r["turns"][0]["served_by"], "qwen/x")
@@ -321,7 +321,30 @@ class TestJudgesOnAnOpenModel(unittest.TestCase):
         with patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}), patch("sys.stderr"):
             for extra in (["--replay", "chase"], ["--live-context"]):
                 with self.assertRaises(SystemExit):
-                    H.main(["--judges-on", "qwen/x"] + extra)
+                    H.main(["--on", "qwen/x"] + extra)
+
+    def test_her_chat_runs_on_it_with_no_claude_in_the_way(self):
+        from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+        from langchain_core.messages import AIMessage
+        seen = []
+
+        class Fake(GenericFakeChatModel):
+            def bind_tools(self, tools, **kw):
+                return self
+
+            def _generate(self, messages, *a, **kw):
+                seen.append(messages)
+                return super()._generate(messages, *a, **kw)
+
+        def get(*a, model=None, **kw):
+            assert model == "tinfoil/x", "something else was asked to answer"
+            return Fake(messages=iter([AIMessage("Hi!")]))
+        sc = {"id": "hello", "area": "t", "turns": [{"user": "hello", "expect": {}}]}
+        with patch("agent_core.get_llm", side_effect=get), \
+                patch.dict("os.environ", {"ARIA_BRAIN": "subscription"}):
+            r = H.run_scenario(sc, "env", 0, date(2026, 12, 3), open_model="tinfoil/x")
+        self.assertEqual((r["brain"], r["turns"][0]["reply"]), ("tinfoil/x", "Hi!"))
+        self.assertIsInstance(seen[0][0].content, str)      # no Anthropic cache markers
 
 
 class TestRegressionHistory(unittest.TestCase):
@@ -370,7 +393,7 @@ class TestRunScenario(unittest.TestCase):
                                 "judge": "she confirms"}}]}
 
     def _run(self, script, judge=(True, "ok")):
-        with patch.object(Sandbox, "build_agent", lambda self, brain: _ScriptedAgent(script)), \
+        with patch.object(Sandbox, "build_agent", lambda self, brain, model=None: _ScriptedAgent(script)), \
              patch("agent_core.quick_answer", return_value=None), \
              patch.object(H, "run_judge", return_value=judge) as j:
             return H.run_scenario(self.SC, "api", 0, TODAY), j
@@ -398,7 +421,7 @@ class TestRunScenario(unittest.TestCase):
         class Boom:
             def invoke(self, *a, **k):
                 raise RuntimeError("model exploded")
-        with patch.object(Sandbox, "build_agent", lambda self, brain: Boom()), \
+        with patch.object(Sandbox, "build_agent", lambda self, brain, model=None: Boom()), \
              patch("agent_core.quick_answer", return_value=None):
             r = H.run_scenario(self.SC, "api", 0, TODAY)
         self.assertFalse(r["passed"])

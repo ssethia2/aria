@@ -662,6 +662,12 @@ def _fresh_system_prompt(request: ModelRequest) -> SystemMessage:
     return build_system_message()
 
 
+@dynamic_prompt
+def _plain_system_prompt(request: ModelRequest) -> str:
+    """The same prompt without Anthropic's cache markers, which other hosts may refuse."""
+    return "\n\n".join(block["text"] for block in build_system_message().content)
+
+
 def open_checkpointer() -> SqliteSaver:
     """Open the shared SQLite conversation store (one per process).
 
@@ -685,7 +691,7 @@ def thread_config(thread_id: str) -> dict:
     return {"configurable": {"thread_id": thread_id}, "callbacks": [CostTrackingHandler()]}
 
 
-def build_agent(checkpointer=None, guest=False, force_api=False):
+def build_agent(checkpointer=None, guest=False, force_api=False, model=None):
     """Construct the LangGraph ReAct agent. Raises if no LLM can be initialized.
 
     Pass a checkpointer (open_checkpointer()) to get durable conversations; omit it
@@ -698,8 +704,9 @@ def build_agent(checkpointer=None, guest=False, force_api=False):
     back to the LangGraph/API brain rather than dying. force_api=True skips the
     subscription path unconditionally (used by the brain's own runtime fallback when the
     subscription hits its rate limits — must not recurse back into the SDK brain).
+    model: an open model to run on instead, with no fallback (the evals; llm_router._open_model).
     """
-    if not guest and not force_api and os.getenv("ARIA_BRAIN", "").lower() == "subscription":
+    if not guest and not force_api and not model and os.getenv("ARIA_BRAIN", "").lower() == "subscription":
         try:
             from brain_sdk import SubscriptionBrain
             return SubscriptionBrain(tools=build_tools(guest=False))
@@ -707,11 +714,11 @@ def build_agent(checkpointer=None, guest=False, force_api=False):
             print(f"[brain] subscription brain unavailable ({e}); using API brain")
     # The owner's API brain is the subscription brain's stand-in, so it runs the same model
     # (Sonnet 5.5 over-explained when owning a mistake: 1/4 on the eval vs 3/3).
-    llm = get_llm(temperature=0, tier="standard" if guest else "heavy")
+    llm = get_llm(temperature=0, tier="standard" if guest else "heavy", model=model)
     return create_agent(
         llm,
         build_tools(guest=guest),
-        middleware=[_fresh_system_prompt],
+        middleware=[_plain_system_prompt if model else _fresh_system_prompt],
         checkpointer=checkpointer,
     )
 

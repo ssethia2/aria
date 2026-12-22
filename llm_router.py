@@ -64,9 +64,23 @@ def _gemini(t):
 
 
 def _open_model(model, t):
-    """An open-weight model by its OpenRouter id (e.g. "qwen/qwen4-35b-a3b"), only on hosts
-    that keep nothing they are sent (zdr) and don't collect data; with none available the
-    call fails rather than going elsewhere. No tier uses one: the evals ask for one by name."""
+    """An open-weight model, by name. No tier uses one: the evals ask for one (--on).
+
+    "tinfoil/gpt-oss-120b" runs on Tinfoil, inside hardware its operator can't read. This is
+    the plain address, which is fine for invented scenarios; real data would need their client,
+    which checks the hardware's proof before sending anything.
+
+    Any other name is an OpenRouter id (e.g. "qwen/qwen4-35b-a3b"), only on hosts that keep
+    nothing they are sent (zdr) and don't collect data; with none available the call fails
+    rather than going elsewhere."""
+    if model.startswith("tinfoil/"):
+        key = os.getenv("TINFOIL_API_KEY")
+        if not key:
+            raise ValueError("TINFOIL_API_KEY is not set in .env")
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=model.split("/", 1)[1], api_key=key, temperature=t,
+                          base_url="https://inference.tinfoil.sh/v1", max_tokens=16000,
+                          timeout=180)
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("OPENROUTER_API_KEY is not set in .env")

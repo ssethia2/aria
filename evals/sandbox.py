@@ -237,9 +237,10 @@ class Sandbox:
 
     # ---- agent ------------------------------------------------------------------
 
-    def build_agent(self, brain="env"):
+    def build_agent(self, brain="env", model=None):
         """The production agent wired to this sandbox. brain: 'subscription' | 'api' |
-        'env' (whatever ARIA_BRAIN in .env says — what Telegram actually runs)."""
+        'env' (whatever ARIA_BRAIN in .env says — what Telegram actually runs). model: an open
+        model to run her on instead."""
         import agent_core
         from langgraph.checkpoint.memory import InMemorySaver
         if brain == "subscription":
@@ -250,7 +251,7 @@ class Sandbox:
             p.start()
             self._patches.append(p)
         return agent_core.build_agent(checkpointer=InMemorySaver(),
-                                      force_api=(brain == "api"))
+                                      force_api=(brain == "api"), model=model)
 
     # ---- tool proxying ----------------------------------------------------------
 

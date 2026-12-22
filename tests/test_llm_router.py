@@ -80,6 +80,16 @@ class TestOpenModel(unittest.TestCase):
         self.assertIn("openrouter.ai", str(m.openai_api_base))
         self.assertFalse(hasattr(built.bound, "fallbacks"))
 
+    def test_a_sealed_host_is_asked_for_by_name(self):
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": "k", "OPENROUTER_API_KEY": "other"}):
+            m = llm_router._open_model("tinfoil/gpt-oss-120b", 0)
+        self.assertEqual((m.model_name, str(m.openai_api_base)),
+                         ("gpt-oss-120b", "https://inference.tinfoil.sh/v1"))
+        self.assertEqual(m.openai_api_key.get_secret_value(), "k")
+        with patch.dict(os.environ, {"TINFOIL_API_KEY": ""}):
+            with self.assertRaisesRegex(ValueError, "TINFOIL_API_KEY"):
+                llm_router.get_llm(model="tinfoil/gpt-oss-120b")
+
     def test_without_a_key_it_says_so(self):
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
             with self.assertRaisesRegex(ValueError, "OPENROUTER_API_KEY"):

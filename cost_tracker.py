@@ -33,6 +33,10 @@ PRICES = {
     "gemini-2.5-flash":  (0.0, 0.0),
     "qwen4-35b-a3b":     (0.06, 0.36),      # open models via OpenRouter: price varies by host
     "qwen3.5-9b":        (0.10, 0.15),
+    "gpt-oss-120b":      (0.15, 0.60),      # Tinfoil's list prices (sealed hardware)
+    "gemma4-31b":        (0.40, 1.00),
+    "deepseek-v4-1-flash": (0.60, 1.45),
+    "glm-5-3":           (1.80, 5.75),
 }
 # Anthropic cache economics relative to the input rate: reads ~0.1x; writes 2x at the 1h TTL
 # Aria uses (ARIA_CACHE_TTL=1h). Used only when usage carries cache token details.

@@ -9,7 +9,7 @@ import os
 import sys
 
 SECRET_NAMES = ("TELEGRAM_BOT_TOKEN", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
-                "CLAUDE_CODE_OAUTH_TOKEN")
+                "CLAUDE_CODE_OAUTH_TOKEN", "TINFOIL_API_KEY", "OPENROUTER_API_KEY")
 
 
 class _Redacting:
