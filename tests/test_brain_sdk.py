@@ -637,5 +637,77 @@ class TestRouting(unittest.TestCase):
         self.assertNotIsInstance(agent, SubscriptionBrain)
 
 
+class TestBackgroundJobs(unittest.TestCase):
+    """The daily tier: one question, on the owner's subscription, never a guest's."""
+    def ask(self, asked, messages, during=lambda: None):
+        seen = {}
+
+        async def query(prompt, options):
+            seen.update(prompt=prompt, options=options, key=os.environ.get("ANTHROPIC_API_KEY"))
+            during()
+            for m in messages:
+                yield m
+        with patch("claude_agent_sdk.query", query), patch("cost_tracker.record"), \
+                patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-secret"}):
+            try:
+                seen["reply"] = brain_sdk.answer(asked).content
+            finally:
+                seen["key_after"] = os.environ.get("ANTHROPIC_API_KEY")
+        return seen
+
+    @staticmethod
+    def result(text, is_error=False):
+        return type("ResultMessage", (), {"result": text, "is_error": is_error, "usage": {}})()
+
+    def test_a_question_is_answered_with_no_tools_no_key_and_nothing_kept(self):
+        from langchain_core.messages import HumanMessage, SystemMessage
+        from langchain_core.prompts import PromptTemplate
+        got = self.ask([SystemMessage("Be brief."), HumanMessage("Q?")], [self.result("[]")])
+        self.assertEqual((got["reply"], got["prompt"], got["options"].system_prompt),
+                         ("[]", "Q?", "Be brief."))
+        self.assertEqual((got["key"], got["key_after"]), (None, "sk-ant-secret"))
+        self.assertNotIn("ANTHROPIC_API_KEY", got["options"].env)
+        self.assertEqual((got["options"].tools, got["options"].setting_sources), ([], []))
+        self.assertIn("no-session-persistence", got["options"].extra_args)
+        filled = PromptTemplate.from_template("News: {n}").invoke({"n": "x"})
+        self.assertEqual(self.ask(filled, [self.result("ok")])["prompt"], "News: x")
+
+    def test_a_limit_or_an_empty_reply_goes_to_the_next_model(self):
+        from langchain_core.runnables import RunnableLambda
+        for reply in (self.result("Claude AI usage limit reached", True), self.result("")):
+            with self.assertRaises(brain_sdk.BrainUnavailable):
+                self.ask("Q?", [reply])
+        import llm_router
+        with patch.object(brain_sdk, "answer", side_effect=brain_sdk.BrainUnavailable("limit")), \
+                patch.object(llm_router, "_notify_fallback_once") as told, \
+                patch.dict(os.environ, {"ARIA_BRAIN": "subscription"}), \
+                patch.dict(llm_router.TIERS, {"daily": [
+                    llm_router.TIERS["daily"][0], ("api", lambda t: RunnableLambda(lambda q: "from the API"))]}):
+            self.assertEqual(llm_router.get_llm(tier="daily").invoke("Q?"), "from the API")
+        self.assertIn("subscription", told.call_args.args[0])
+
+    def test_only_the_owner_with_the_subscription_on_gets_it(self):
+        import llm_router
+        import tenant
+        with patch.dict(os.environ, {"ARIA_BRAIN": "subscription"}):
+            self.assertTrue(llm_router._on_subscription())
+            with patch.object(tenant, "is_guest", return_value=True):
+                self.assertFalse(llm_router._on_subscription())
+        with patch.dict(os.environ, {"ARIA_BRAIN": "api"}):
+            self.assertFalse(llm_router._on_subscription())
+
+    def test_a_job_overlapping_a_chat_neither_loses_nor_exposes_the_key(self):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-secret"}):
+            chat, job = brain_sdk._without_api_key(), brain_sdk._without_api_key()
+            chat.__enter__()
+            job.__enter__()
+            chat.__exit__(None, None, None)                 # the chat ends first
+            self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+            self.assertTrue(brain_sdk.holding_api_key())
+            job.__exit__(None, None, None)
+            self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "sk-ant-secret")
+            self.assertFalse(brain_sdk.holding_api_key())
+
+
 if __name__ == "__main__":
     unittest.main()

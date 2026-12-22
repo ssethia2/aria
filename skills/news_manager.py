@@ -116,10 +116,10 @@ def generate_news_brief():
         print("No newsletters to summarize today.")
         return None
         
-    print("Synthesizing news with AI Router (Opus -> Sonnet -> Gemini)... (This may take a moment)")
+    print("Synthesizing the news... (This may take a moment)")
     from llm_router import get_llm, reply_text
     try:
-        llm = get_llm(temperature=0)
+        llm = get_llm(temperature=0, tier="daily")
     except Exception as e:
         print(f"Failed to intialize LLM. Error: {e}")
         return None

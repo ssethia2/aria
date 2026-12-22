@@ -1,11 +1,14 @@
 """Unified LLM factory with tiered, provider-fallback model chains (see docs/adr/0001).
 
-Every module gets its model via get_llm(tier=...) — never a provider SDK directly. Three
+Every module gets its model via get_llm(tier=...) — never a provider SDK directly. Four
 tiers, each an ordered chain that falls through on error/rate-limit (LangChain
 .with_fallbacks), so a quota wall or outage degrades instead of breaking:
 
   heavy    : Opus 5.5 -> Sonnet 5.5 -> Gemini   (agentic multi-step: browser, complex)
   standard : Sonnet 5.5 -> Opus 5.5 -> Gemini   (chat agent, insight, news, compaction)
+  daily    : Sonnet 5.5 on the owner's Claude subscription, then the standard chain
+             (the few bigger background jobs a day: the briefing, nightly compaction,
+             reconcile; ADR 0015). Without ARIA_BRAIN=subscription it is standard.
   light    : Haiku 5.5 -> Gemini                (high-frequency screening + the chat
              fast-path: cheap, RELIABLE Haiku first. Gemini's free tier is only a
              fallback — its 20-requests/day cap is far too small to lead with, and
@@ -97,6 +100,18 @@ def _open_model(model, t):
                       extra_body={"provider": {"zdr": True, "data_collection": "deny"}})
 
 
+def _subscription(t):
+    from langchain_core.runnables import RunnableLambda
+    import brain_sdk
+    return RunnableLambda(brain_sdk.answer)
+
+
+def _on_subscription() -> bool:
+    """Whether this work may run on the owner's subscription: theirs alone, never a guest's."""
+    import tenant
+    return os.getenv("ARIA_BRAIN", "").lower() == "subscription" and not tenant.is_guest()
+
+
 TIERS = {
     "heavy":    [("claude-opus-5-5", _opus), ("claude-sonnet-5-5", _sonnet),
                  ("gemini-2.5-flash", _gemini)],
@@ -104,6 +119,9 @@ TIERS = {
                  ("gemini-2.5-flash", _gemini)],
     "light":    [("claude-haiku-5-5", _haiku), ("gemini-2.5-flash", _gemini)],
 }
+
+
+TIERS["daily"] = [("claude-sonnet-5-5 on your subscription", _subscription)] + TIERS["standard"]
 
 
 def _notify_fallback_once(model_name: str, error: str):
@@ -247,6 +265,8 @@ def get_llm(temperature=0, tier="standard", model=None):
     if model:
         built = _open_model(model, temperature)
     else:
+        if tier == "daily" and not _on_subscription():
+            tier = "standard"
         specs = TIERS.get(tier, TIERS["standard"])
         chain = []
         for name, factory in specs:

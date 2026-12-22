@@ -42,7 +42,7 @@ def compact_scratchpad():
 
     print("Compacting raw scratchpad using LLM...")
     try:
-        llm = get_llm(temperature=0)
+        llm = get_llm(temperature=0, tier="daily")
     except Exception as e:
         print(f"Failed to load LLM: {e}")
         return

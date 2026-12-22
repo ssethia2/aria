@@ -1292,7 +1292,7 @@ def reconcile(now: datetime = None) -> list:
     from llm_router import get_llm
     try:
         proven = _parse_llm_json(ask(
-            "reconcile", llm=get_llm(tier="standard"), today=now.strftime('%A %Y-%m-%d'),
+            "reconcile", llm=get_llm(tier="daily"), today=now.strftime('%A %Y-%m-%d'),
             commitments=listing, situation=shown))
     except Exception as e:
         print(f"[engine] reconcile: no verdict ({e})")
@@ -1968,7 +1968,7 @@ JUDGES = {
     "sent-mail": (EmailDigestMonitor.SENT_PROMPT, "light"),
     "digest": (EmailDigestMonitor.DIGEST_PROMPT, "light"),
     "moment": (MomentMonitor.PROMPT, "light"),
-    "reconcile": (RECONCILE_PROMPT, "standard"),
+    "reconcile": (RECONCILE_PROMPT, "daily"),
     "chase": (ChaseMonitor.PROMPT, "light"),
     "insight": (InsightMonitor.PROMPT, "light"),
     "reflection": (ReflectionMonitor.PROMPT, "light"),

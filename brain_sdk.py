@@ -6,10 +6,10 @@ subscription's quota. Enabled with ARIA_BRAIN=subscription in .env; anything tha
 here falls back to the LangGraph/API brain in agent_core.build_agent().
 
 Scope (the hybrid split, deliberate):
-  - OWNER interactive brain only. The engine + quick fast-path stay on cheap API models,
-    and GUESTS always get the API LangGraph agent — strangers must never draw from the
-    owner's personal subscription (and a 24/7 autonomous engine on a consumer sub is
-    ToS-gray; pennies on Haiku anyway).
+  - The OWNER's chat, and the few bigger background jobs a day that llm_router's "daily"
+    tier names (`answer`, ADR 0015). The engine's small, constant checks and the quick
+    fast-path stay on cheap API models, and GUESTS always get the API LangGraph agent —
+    strangers must never draw from the owner's personal subscription.
   - The spawned CLI runs WITHOUT ANTHROPIC_API_KEY in its env: with a key present it
     silently bills the API instead of the subscription (probe: apiKeySource must be none).
 
@@ -21,6 +21,7 @@ Conversation continuity uses SDK session resume (per thread, one session per day
 day starts fresh, bridged with the last few exchanges), plus a small local history mirror
 to serve get_state/update_state (the fast-path's context + persistence).
 """
+import contextlib
 import os
 import json
 import re
@@ -35,7 +36,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 STATE_PATH = Path(os.path.join(os.path.dirname(__file__), "brain_sdk_state.json"))
 _lock = threading.Lock()
-_held_key = None   # the API key, while a turn holds it out of the process env
+_held_key = None   # the API key, while any call holds it out of the process env
+_holders = 0       # how many calls are (a background job can overlap a chat turn)
+_hold_lock = threading.Lock()
 
 
 def holding_api_key() -> bool:
@@ -43,6 +46,36 @@ def holding_api_key() -> bool:
     the CLI it spawns can't bill it). The key is configured, only hidden: her own health
     check, run as a tool inside the turn, told them it was missing."""
     return _held_key is not None
+
+
+def _take_key_out():
+    """The key out of the process env, kept to put back. Safe to repeat: a module's
+    load_dotenv() on first import can put it back in mid-call."""
+    global _held_key
+    with _hold_lock:
+        _held_key = os.environ.pop("ANTHROPIC_API_KEY", None) or _held_key
+
+
+@contextlib.contextmanager
+def _without_api_key():
+    """The SDK MERGES its env option over the parent environment (verified live:
+    apiKeySource=ANTHROPIC_API_KEY leaked through _clean_env alone), so the key must be
+    absent from the PROCESS env while the CLI spawns. The last call out puts it back. A
+    background judge asking meanwhile still has its key: llm_router keeps its own copy."""
+    global _held_key, _holders
+    with _hold_lock:
+        _holders += 1
+    _take_key_out()
+    try:
+        yield
+    finally:
+        with _hold_lock:
+            _holders -= 1
+            if not _holders and _held_key is not None:
+                os.environ["ANTHROPIC_API_KEY"] = _held_key
+                _held_key = None
+
+
 MIRROR_MAX = 40          # per-thread history mirror cap (fast-path context only)
 MODEL = os.getenv("ARIA_SDK_MODEL", "sonnet")
 MAX_TURNS = 30
@@ -265,6 +298,60 @@ def _bridge_tool(lc_tool):
     return sdk_tool(lc_tool.name, (lc_tool.description or lc_tool.name), schema)(handler)
 
 
+JOB_MODEL = "claude-sonnet-5-5"     # what these jobs run on through the API too
+JOB_SECONDS = 600
+
+
+def _as_text(asked) -> tuple:
+    """(system prompt, prompt) from what a LangChain model is invoked with: text, a filled-in
+    template, or messages."""
+    if isinstance(asked, str):
+        return "", asked
+    messages = asked.to_messages() if hasattr(asked, "to_messages") else asked
+    parts = {True: [], False: []}
+    for m in messages:
+        text = m.content if isinstance(m.content, str) else "\n".join(
+            b.get("text", "") for b in m.content if isinstance(b, dict))
+        parts[m.type == "system"].append(text)
+    return "\n\n".join(parts[True]), "\n\n".join(parts[False])
+
+
+def answer(asked) -> AIMessage:
+    """One background question on the owner's subscription: no tools, no memory, no session
+    kept. Raises BrainUnavailable so the caller's next model answers instead."""
+    from claude_agent_sdk import ClaudeAgentOptions, query
+    system, prompt = _as_text(asked)
+    opts = ClaudeAgentOptions(
+        system_prompt=system or "Do exactly what the message asks, and return only that.",
+        tools=[], strict_mcp_config=True, setting_sources=[], skills=[],
+        disallowed_tools=["EndConversation"], model=JOB_MODEL, effort="high", max_turns=1,
+        cli_path=_cli_path(), env=_clean_env(), cwd=os.path.dirname(os.path.abspath(__file__)),
+        extra_args={"no-session-persistence": None})
+    said = {"text": "", "error": ""}
+
+    async def go():
+        _take_key_out()
+        with anyio.fail_after(JOB_SECONDS):
+            async for msg in query(prompt=prompt, options=opts):
+                kind = type(msg).__name__
+                if kind == "SystemMessage" and getattr(msg, "subtype", "") == "init":
+                    source = msg.data.get("apiKeySource")
+                    if source and source != "none":
+                        _billing_alert(source)
+                elif kind == "ResultMessage":
+                    SubscriptionBrain._record_usage(msg, JOB_MODEL)
+                    text = str(getattr(msg, "result", "") or "")
+                    said["error" if getattr(msg, "is_error", False) else "text"] = text
+    try:
+        with _without_api_key():
+            anyio.run(go)
+    except Exception as e:
+        raise BrainUnavailable(said["error"][:300] or f"{type(e).__name__}: {str(e)[:200]}")
+    if not said["text"].strip():
+        raise BrainUnavailable(said["error"][:300] or "no reply from subscription")
+    return AIMessage(content=said["text"])
+
+
 class SubscriptionBrain:
     """LangGraph-shaped facade over the Claude Agent SDK. Owner-only."""
 
@@ -373,7 +460,7 @@ class SubscriptionBrain:
         async def go():
             # And again at the spawn itself, in case any first import since (another
             # thread's included) re-loaded .env.
-            os.environ.pop("ANTHROPIC_API_KEY", None)
+            _take_key_out()
             async for msg in query(prompt=prompt, options=opts):
                 t = type(msg).__name__
                 if t == "SystemMessage" and getattr(msg, "subtype", "") == "init":
@@ -406,24 +493,13 @@ class SubscriptionBrain:
                     result["result_text"] = str(getattr(msg, "result", "") or "")[:300]
                     self._record_usage(msg)
 
-        # The SDK MERGES its env option over the parent environment (verified live:
-        # apiKeySource=ANTHROPIC_API_KEY leaked through _clean_env alone), so the key must
-        # be absent from the PROCESS env while the CLI spawns. Pop + restore. A
-        # background judge asking meanwhile still has its key: llm_router keeps its own copy.
-        global _held_key
-        key = os.environ.pop("ANTHROPIC_API_KEY", None)
-        if key is not None:
-            _held_key = key
         try:
-            anyio.run(go)
+            with _without_api_key():
+                anyio.run(go)
         except Exception as e:
             # Prefer the CLI's own result text (captured before it exited) — the SDK's
             # replacement exception can be uninformative ("error result: success").
             raise BrainUnavailable(result.get("result_text") or str(e)[:200])
-        finally:
-            if key is not None:
-                os.environ["ANTHROPIC_API_KEY"] = key
-                _held_key = None
 
         # No usable reply (rate limit, auth, CLI failure) → let the caller serve this
         # turn from the API fallback instead of answering "(no response)".
@@ -448,13 +524,13 @@ class SubscriptionBrain:
         return reply
 
     @staticmethod
-    def _record_usage(result_msg):
+    def _record_usage(result_msg, model=MODEL):
         """Log the turn to cost_tracker under a subscription label (prices as $0 — the
         point — but calls/tokens stay visible in get_costs)."""
         try:
             import cost_tracker
             u = getattr(result_msg, "usage", None) or {}
-            cost_tracker.record(f"subscription/{MODEL}",
+            cost_tracker.record(f"subscription/{model}",
                                 input_tokens=u.get("input_tokens", 0),
                                 output_tokens=u.get("output_tokens", 0),
                                 cache_read=u.get("cache_read_input_tokens", 0),

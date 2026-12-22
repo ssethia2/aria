@@ -148,7 +148,7 @@ class TestAsk(RecordMixin, unittest.TestCase):
             self.assertNotIn("{" + next(iter(fields)) + "}", self.prompts[0])
 
     def test_tiers(self):
-        self.assertEqual(engine.JUDGES["reconcile"][1], "standard")
+        self.assertEqual(engine.JUDGES["reconcile"][1], "daily")
         self.assertEqual(engine.JUDGES["email-screen"][1], "light")
 
 

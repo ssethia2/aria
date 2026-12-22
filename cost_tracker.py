@@ -48,7 +48,9 @@ CACHE_WRITE_FACTOR = 2.0
 
 def _rates(model: str):
     """(input, output, cache read) $/token for a model id, matched by prefix; zeros if
-    unknown."""
+    unknown, and for work on the owner's subscription, which isn't billed by the token."""
+    if (model or "").startswith("subscription/"):
+        return 0.0, 0.0, 0.0
     for key, (pin, pout, *read) in PRICES.items():
         if model and (model.startswith(key) or key in model):
             cache_read = read[0] if read else pin * CACHE_READ_FACTOR

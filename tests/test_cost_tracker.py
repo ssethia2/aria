@@ -29,6 +29,9 @@ class TestPricing(unittest.TestCase):
     def test_gemini_free_tier_is_zero(self):
         self.assertEqual(ct.estimate_cost("gemini-2.5-flash", 500_000, 500_000), 0.0)
 
+    def test_the_subscription_is_not_priced_as_the_api(self):
+        self.assertEqual(ct.estimate_cost("subscription/claude-sonnet-5-5", 500_000, 500_000), 0.0)
+
     def test_unknown_model_is_zero_not_crash(self):
         self.assertEqual(ct.estimate_cost("some-future-model", 1000, 1000), 0.0)
 

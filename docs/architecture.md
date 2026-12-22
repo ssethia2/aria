@@ -20,10 +20,11 @@ New interfaces and skills build on `agent_core.py`; new monitors subclass `Monit
 
 ## The model router (`llm_router.py`)
 
-`get_llm(tier=...)` returns a LangChain chat model with a built-in fallback chain (LangChain `.with_fallbacks()`), so a rate-limit or outage degrades instead of breaking. Three tiers map model strength to task:
+`get_llm(tier=...)` returns a LangChain chat model with a built-in fallback chain (LangChain `.with_fallbacks()`), so a rate-limit or outage degrades instead of breaking. Four tiers map model strength to task:
 
 - **heavy** — Opus 5.5 → Sonnet 5.5 → Gemini — the owner's API chat agent (the subscription brain's stand-in, so the same model) and the browser
-- **standard** — Sonnet 5.5 → Opus 5.5 → Gemini — guests' chat agent, news, compaction, photos
+- **standard** — Sonnet 5.5 → Opus 5.5 → Gemini — guests' chat agent, drafting applications, photos
+- **daily** — Sonnet 5.5 on the owner's Claude subscription → the standard chain — the few bigger background jobs a day: the briefing, nightly compaction, reconcile (ADR 0015). Without `ARIA_BRAIN=subscription` it is the standard tier
 - **light** — Haiku 5.5 → Gemini (free tier) — the background judges (email screening, heads-ups, nudges, reflections) and the chat fast path
 
 The 5.5 models think before answering, so a reply can start with thinking blocks: read replies with `reply_text()`, never `.content` as a string. The API agent rebuilds its system prompt on every call, which changes the prefix a replayed thinking block is bound to, so the router asks the API to drop such a block rather than reject the request (`prefix_mismatch_behavior: drop_block`).

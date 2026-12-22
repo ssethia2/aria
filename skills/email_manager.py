@@ -532,7 +532,7 @@ def run_email_summary():
     print("Initializing LLM Router...")
     from llm_router import get_llm, reply_text
     try:
-        llm = get_llm(temperature=0)
+        llm = get_llm(temperature=0, tier="daily")
     except Exception as e:
         print(f"Failed to intialize LLM. Error: {e}")
         return [], []

@@ -647,7 +647,8 @@ def main(argv=None) -> int:
     ap.add_argument("--brain", choices=["env", "subscription", "api"], default="env",
                     help="which brain to test (default: whatever ARIA_BRAIN in .env says)")
     ap.add_argument("--trials", type=int, default=1, help="runs per scenario (flakiness)")
-    ap.add_argument("--judge-tier", default="standard", choices=["light", "standard", "heavy"])
+    ap.add_argument("--judge-tier", default="standard", choices=["light", "standard", "heavy", "daily"],
+                    help="who grades; daily is Sonnet on your subscription, not the API")
     ap.add_argument("--on", metavar="MODEL", dest="open_model",
                     help="run her on an open model instead, chat and background judges alike: "
                          "tinfoil/gpt-oss-120b, or an OpenRouter id like qwen/qwen4-35b-a3b "
