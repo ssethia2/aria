@@ -50,7 +50,8 @@ AFTER_WINDOW = timedelta(hours=18)   # an 'after' touchpoint stays live this lon
 
 @dataclass
 class Moment:
-    key: str                         # calendar id + start: a moved event fires afresh
+    key: str                         # calendar id + start: a moved event fires afresh (a
+                                     # flight's is its number: trips.py tells of its changes)
     kind: str                        # 'meeting' | 'flight' | 'booking'
     title: str
     start: datetime                  # timezone-aware
@@ -60,11 +61,19 @@ class Moment:
     location: str = ""
     link: str = ""                   # the video-call link Google attached, if any
     description: str = ""
+    created: str = ""                # when the event was put on the calendar
 
 
 # ---- reading the calendar ----------------------------------------------------------
 
 _FLIGHT_RE = re.compile(r'\(([A-Z0-9]{2})\s?(\d{1,4})\)')   # "Flight to Lisbon (TP 202)"
+
+
+def flight_code(title: str) -> str:
+    m = _FLIGHT_RE.search(title)
+    return "".join(m.groups()) if m else ""
+
+
 _GENERIC = {
     "interview", "interviews", "with", "and", "the", "for", "call", "meeting", "meet",
     "sync", "chat", "catch", "intro", "zoom", "google", "teams", "invitation", "invite",
@@ -160,21 +169,32 @@ def from_events(items: list, me: str = "") -> list:
         if "dateTime" not in start or ev.get("status") == "cancelled" or _declined(ev):
             continue
         s = _aware(start["dateTime"])
+        kind, flight = _kind(ev), flight_code(ev.get("summary") or "")
         e = _aware(end["dateTime"]) if "dateTime" in end else s + timedelta(hours=1)
         moments.append(Moment(
-            key=f"{ev.get('id', '')}@{s.isoformat()}", kind=_kind(ev),
+            key=(f"flight:{flight}" if kind == "flight" and flight
+                 else f"{ev.get('id', '')}@{s.isoformat()}"), kind=kind,
             title=(ev.get("summary") or "(untitled)").strip(), start=s, end=e,
             event_tz=start.get("timeZone"), people=_people(ev),
             location=ev.get("location") or "", link=_video_link(ev),
-            description=re.sub(r"<[^>]+>", " ", ev.get("description") or "")[:1500]))
+            description=re.sub(r"<[^>]+>", " ", ev.get("description") or "")[:1500],
+            created=ev.get("created") or ""))
     return _merge_duplicates(moments, me)
 
 
 def _merge_duplicates(moments: list, me: str) -> list:
     """One meeting often appears twice: the company's scheduling calendar sends one
-    invite and the interviewer another, same time, overlapping words or people."""
+    invite and the interviewer another, same time, overlapping words or people. A retimed
+    flight appears twice as well: Gmail adds it at the new time and leaves the old one, so
+    the one added last is the flight."""
     merged = []
     for m in sorted(moments, key=lambda x: x.start):
+        old = next((o for o in merged if m.key.startswith("flight:") and o.key == m.key
+                    and m.start - o.start <= timedelta(hours=24)), None)
+        if old:
+            if m.created > old.created:
+                merged[merged.index(old)] = m
+            continue
         twin = next((o for o in merged if o.kind == m.kind == "meeting" and o.start == m.start
                      and (set(distinctive_words(o.title, me)) & set(distinctive_words(m.title, me))
                           or {p["email"] for p in o.people} & {p["email"] for p in m.people})),

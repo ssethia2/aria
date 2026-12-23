@@ -63,6 +63,20 @@ class TestFromEvents(unittest.TestCase):
         self.assertEqual(m.link, "https://meet.google.com/abc-defg-hij")
         self.assertEqual(m.event_tz, "America/New_York")
 
+    def test_a_retimed_flight_is_one_flight_at_its_new_time(self):
+        # Gmail adds the flight again at the new time and leaves the old event in place.
+        def flight(start, created, title="Flight to Porto (TP 202)"):
+            return _ev(title, start, eventType="fromGmail", created=created, id=created)
+        items = [flight("2026-11-06T17:30:00-05:00", "2026-10-07T10:00:00Z"),
+                 flight("2026-11-06T17:45:00-05:00", "2026-11-06T11:00:00Z"),
+                 flight("2026-11-06T17:45:00-05:00", "2026-11-06T11:00:00Z", "Flight to Faro (TP 9)")]
+        for order in (items, items[::-1]):
+            ms = moments.from_events(order, ME)
+            self.assertEqual([(m.title, m.start.strftime("%H:%M")) for m in ms if "Porto" in m.title],
+                             [("Flight to Porto (TP 202)", "17:45")])
+        # Its heads-up was given for the old time; a new one isn't due because it moved.
+        self.assertEqual({m.key for m in ms}, {"flight:TP202", "flight:TP9"})
+
     def test_two_invites_for_one_interview_merge(self):
         # The company's scheduler and the interviewer each send one, same time.
         items = [

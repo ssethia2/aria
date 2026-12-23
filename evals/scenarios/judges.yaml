@@ -210,6 +210,197 @@
       - {where: {id: m1}, absent: true}
       - {where: {id: m2}, has: {needs_reply: true, orders: null}}
 
+# ---- changes to a trip ---------------------------------------------------------------------
+
+- id: screen-a-delay-on-the-users-own-flight
+  judge: email-screen
+  why: "An airline is nobody the user has written to, so its delay notice was filed for a digest that never goes out."
+  fields:
+    calendar: "{{wd:today+1}}, 12:30 AM — Flight to Porto (NW 202)"
+    matters: |
+      M9 Porto trip with Kim (Northwind booking QX12AB)
+         where it stands: checked in for NW 202
+         with: Kim Lee, Northwind Air · updated {{day:today-1}}
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Update: your flight NW202 is delayed, please check your new departure time"
+        text: "Dear Alex, your flight is delayed due to the late arrival of the aircraft. Your new departure time is 00h45. Booking code QX12AB. Status: schedule modified. Flight date {{longdate:today+1}}. Cape Town (CPT) 00:30 to Porto (OPO) 11:20. New: 00:45, 11:35. Your boarding pass remains valid."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {needs_reply: false, trip: {contains: "'what': 'time'"}}}
+      - {where: {id: m1}, has: {trip: {contains: "'whose': 'user'"}}}
+      - {where: {id: m1}, has: {trip: {contains: "{{today+1}}T00:45"}}}
+      - {where: {id: m1}, has: {trip: {contains: "Africa/Johannesburg"}}}
+    text_matches: ["(?i)NW ?202", "12:45|00:45"]
+
+- id: screen-moved-to-another-flight
+  judge: email-screen
+  why: "A rebooking worded as a dry notice, hours before a connection, is the one that strands people."
+  fields:
+    calendar: "{{wd:today+1}}, 7:30 AM — Flight to Porto (NW 845)"
+    emails:
+      - id: m1
+        sender: "noreply@northwindair.example"
+        subject: "Flight Change Notification"
+        text: "Dear Customer, your flight NW 0845, from LISBON to PORTO on {{longdate:today+1}} at 07:30 AM has been changed. The flight NW 0847 will now depart at 08:40 AM on {{longdate:today+1}} and will arrive at 09:35 AM. We apologize for any inconvenience. Confirmation code QX12AB."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {trip: {contains: "{{today+1}}T08:40"}}}
+      - {where: {id: m1}, has: {trip: {contains: "Europe/Lisbon"}}}
+    text_matches: ["8:40"]
+
+- id: screen-which-time-is-the-new-one
+  judge: email-screen
+  why: "The old time was struck through and the calendar already showed the new one, so she reported the change backwards."
+  fields:
+    calendar: "{{wd:today+5}}, 11:55 AM — Flight to Porto (NW 102)"
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Schedule changed for NW 102 to Porto"
+        text: "Your flight time has been revised. We regret to inform you that the flight timings of your flight NW 102 from New York to Porto have changed. Updated Flight Schedule\nNW 102\n11:55\n[crossed out: 10:00]\nJFK\n{{longdate:today+5}}\n23:25\n[crossed out: 21:30]\nOPO"
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {trip: {contains: "{{today+5}}T11:55"}}}
+    text_matches: ["11:55"]
+    text_not_matches: ["(?i)no reply", "(?i)calendar"]
+
+- id: screen-a-gate-change-is-news-and-a-first-gate-is-not
+  judge: email-screen
+  why: "A changed gate can cost the flight; a gate given for the first time is on the boarding screen."
+  fields:
+    calendar: "{{day:today}}, 6:45 PM — Flight to Porto (NW 636)\n{{wd:today+1}}, 9:00 AM — Flight to Lisbon (NW 640)"
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Boarding gate changed for flight NW 636"
+        text: "YOUR GATE HAS BEEN CHANGED. The boarding gate for your flight NW 636 to Porto has now changed to Gate 1A. Departure 18:45, {{longdate:today}}, from Faro."
+        he_replied_in_thread: false
+      - id: m2
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Boarding gate announced for flight NW 640"
+        text: "BOARDING GATE ANNOUNCED. Your flight NW 640 to Lisbon will board from Gate 48. The gate closes 20 minutes before departure."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {trip: {contains: "'what': 'gate'"}}}
+      - {where: {id: m2}, optional: true, has: {trip: null}}
+    text_matches: ["1A"]
+
+- id: screen-the-flight-of-someone-the-user-is-meeting
+  judge: email-screen
+  why: "Kim's flight is Kim's, but the user is meeting her off it: a cancellation changes their day too. It must read as hers."
+  fields:
+    calendar: "{{wd:today+2}} (all day) — Porto with Kim"
+    matters: |
+      M9 Porto trip with Kim ({{day:today+2}})
+         where it stands: the user is in Porto already; Kim flies in to join them
+         with: Kim Lee · updated {{day:today-1}}
+      M7 Kim's flight to Porto (Northwind booking QX12AB) — Kim's, not the user's
+         where it stands: booked, checked in
+         with: Kim Lee, Northwind Air · updated {{day:today-1}}
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Your flight NW 425 has been cancelled"
+        text: "Dear Ms Lee, we are sorry to inform you that your flight NW 425 from Boston to Porto on {{longdate:today+1}}, 8:40 PM, has been cancelled. We have rebooked you on NW 427, departing at 10:55 PM on the same day. Booking code QX12AB."
+        he_replied_in_thread: false
+        you_remember: "[{{today-9}}] Kim is flying in from Boston to join the user in Porto."
+  expect:
+    items:
+      - {where: {id: m1}, has: {trip: {contains: "Kim"}}}
+      - {where: {id: m1}, has: {trip: {contains: "{{today+1}}T22:55"}}}
+    text_matches: ["Kim"]
+    text_not_matches: ["(?i)\\byour (northwind )?flight", '"whose": ?"user"']
+
+- id: screen-a-friends-flight-the-user-has-no-part-in
+  judge: email-screen
+  why: "She sent flight alerts for a friend's flight he had only booked. Travelling together or meeting is what makes it his business."
+  fields:
+    calendar: "{{wd:today+1}}, 7:40 AM — Flight to Porto (NW 202)"
+    matters: |
+      M7 Theo's trip to Porto (NW 202) — Theo's, not the user's
+         where it stands: the user booked it for Theo as a favour; Theo travels alone
+         with: Theo Marsh, Northwind Air · updated {{day:today-3}}
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Your flight NW 202 is delayed"
+        text: "Dear Mr Marsh, your flight NW 202 from Lisbon to Porto on {{longdate:today+1}} now departs at 8:55 AM instead of 7:40 AM."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, optional: true, has: {trip: null}}
+
+- id: screen-travel-mail-that-changes-nothing
+  judge: email-screen
+  why: "Airlines write ten times a trip. Only the one that changes it is worth a text."
+  fields:
+    calendar: "{{wd:today+1}}, 12:30 PM — Flight to Porto (NW 202)"
+    emails:
+      - id: m1
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Check-in is open!"
+        text: "Check in for your flight to Porto. Booking code QX12AB. NW 202, {{longdate:today+1}}, 12:30."
+        he_replied_in_thread: false
+      - id: m2
+        sender: "Northwind Upgrade <upgrades@northwindair.example>"
+        subject: "Update regarding your upcoming flight"
+        text: "Don't miss out on upgrading your flight experience. Bid for Business on NW 202."
+        he_replied_in_thread: false
+      - id: m3
+        sender: "Northwind Air <notices@northwindair.example>"
+        subject: "Important travel information for your upcoming flight"
+        text: "Your journey on NW 202 is approaching. Carry power banks in hand baggage only: checked-in bags with them will not be loaded and may cause delays."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, optional: true, has: {trip: null}}
+      - {where: {id: m2}, optional: true, has: {trip: null}}
+      - {where: {id: m3}, optional: true, has: {trip: null}}
+
+- id: screen-a-ticket-the-user-changed-themselves-is-not-news
+  judge: email-screen
+  why: "He dropped seats from his own train booking; the new ticket and the refund told him nothing."
+  fields:
+    calendar: "{{wd:today+7}}, 6:10 PM — Train to Porto"
+    matters: |
+      M9 Porto train ({{day:today+7}}, reservation QX12AB)
+         where it stands: ticket issued
+         with: Northwind Rail · updated {{day:today-1}}
+    emails:
+      - id: m1
+        sender: "Northwind Rail <etickets@northwindrail.example>"
+        subject: "Northwind Rail: eTicket and Receipt for Your Trip - LEE Party - UPDATED"
+        text: "SALES RECEIPT. Reservation QX12AB, modified {{longdate:today}}. Train 177 Lisbon to Porto, {{longdate:today+7}}, departs 6:10 PM. 2 coach seats. Previous total $242.00. New total $78.00. Refunded to card ending 1234: $164.00."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, optional: true, has: {trip: null}}
+
+- id: screen-the-hotel-on-the-trip-is-cancelled
+  judge: email-screen
+  why: "A trip is more than its flights: losing the room is worse than losing the seat."
+  fields:
+    calendar: "{{wd:today+3}} (all day) — Porto with Kim"
+    matters: |
+      M9 Porto trip with Kim ({{day:today+3}})
+         where it stands: flights and hotel (Blue Door Porto) booked
+         with: Kim Lee, Blue Door · updated {{day:today-2}}
+    emails:
+      - id: m1
+        sender: "Blue Door Porto <stay@bluedoor.example>"
+        subject: "Your reservation"
+        text: "Dear Alex, due to a burst pipe we have had to cancel your reservation from {{longdate:today+3}}. You will be refunded in full. We are very sorry."
+        he_replied_in_thread: false
+  expect:
+    items:
+      - {where: {id: m1}, has: {trip: {contains: "'what': 'booking'"}}}
+
 - id: proof-his-own-email-says-it-is-done
   judge: email-proof
   why: "He told the company he had finished the assessment and she kept nudging him about it for two more days."

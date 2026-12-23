@@ -7,18 +7,34 @@ transactional mail that DOES matter (bills, security alerts, travel) does not. S
 deterministic header check cuts the most frequent LLM call with high precision — and zero
 quality cost, since nothing flag-worthy is dropped.
 
+One exception: some airlines put that header on their travel notices too, so a mail that
+reads like a changed flight or booking goes through to the screener whatever it carries.
+
 Conservative by design: only List-Unsubscribe triggers a discard. Sender-pattern guessing
 (no-reply@, notifications@) is deliberately avoided — important transactional mail uses
 those too.
 """
 
 
+import re
+
+_JOURNEY_RE = re.compile(r"\b(?:flights?|trains?|trips?|itinerary|departure|gate|platform|boarding|"
+                         r"journey|booking|reservation|bus|ferry)\b", re.IGNORECASE)
+_CHANGED_RE = re.compile(r"\b(?:delay(?:s|ed)?|cancel(?:s|led|ed|lation)|reschedul\w+|rebooked|"
+                         r"changed?|revised|retimed|disrupt\w+|diverted|new (?:departure )?time)\b",
+                         re.IGNORECASE)
+
+
+def may_change_a_trip(email: dict) -> bool:
+    """Whether the subject and opening words could be a delayed flight or a changed booking."""
+    text = f"{email.get('subject') or ''} {email.get('snippet') or ''}"
+    return bool(_JOURNEY_RE.search(text) and _CHANGED_RE.search(text))
+
+
 def is_bulk(email: dict) -> bool:
     """True if the email is bulk mail safe to skip LLM screening on."""
-    return bool((email.get('list_unsubscribe') or '').strip())
+    return bool((email.get('list_unsubscribe') or '').strip()) and not may_change_a_trip(email)
 
-
-import re
 
 _NOREPLY_RE = re.compile(
     r"(no-?reply|do-?not-?reply|notifications?@|alerts?@|automated|mailer-daemon|"

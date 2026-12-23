@@ -365,11 +365,21 @@ def _readable(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
+_STRUCK = re.compile(r'text-decoration[\w-]*\s*:[^;]*line-through', re.IGNORECASE)
+
+
 def _html_text(raw: str) -> str:
     from bs4 import BeautifulSoup
     soup = BeautifulSoup(raw, "lxml")
     for tag in soup(["style", "script", "head", "title", "noscript"]):
         tag.decompose()
+    # An airline's retiming gave "11:55 10:00" with the old time struck through; as bare text
+    # the two read the wrong way round.
+    for tag in soup.find_all(lambda t: t.name in ("s", "strike", "del")
+                             or _STRUCK.search(t.get("style") or "")):
+        old = " ".join(tag.get_text(" ").split())
+        if old and tag.parent is not None:
+            tag.replace_with(f"\n[crossed out: {old}]\n")
     return _readable(soup.get_text("\n"))
 
 

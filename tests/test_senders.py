@@ -161,7 +161,8 @@ class TestScreening(unittest.TestCase):
              patch.object(engine, "ask", side_effect=ask), patch("matters.render", return_value=""), \
              patch("matters.apply"), patch("situation.replied_since", return_value=replied), \
              patch("skills.commitment_manager.complete", return_value={"id": 4}) as self.complete:
-            return [n.text for n in mon.check(state)], state
+            self.sent = mon.check(state)
+            return [n.text for n in self.sent], state
 
     HUB = {"id": 4, "description": "Log in to the Globex hub to keep access", "kind": "deadline",
            "due_date": "2026-11-20", "recurring": None}

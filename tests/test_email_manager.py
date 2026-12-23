@@ -254,6 +254,12 @@ class TestReadEmailThread(unittest.TestCase):
         html_only = {'mimeType': 'text/html', 'body': {'data': _b64('<b>Hello</b> there')}}
         self.assertIn('Hello', email_manager._body_text(html_only))
 
+    def test_struck_out_text_says_so(self):
+        from skills.email_manager import _html_text
+        out = _html_text('<p><span>11:55</span><span style="color:#222; text-decoration: line-through;">10:00</span>'
+                         '</p><p><del><b style="text-decoration:line-through">$99</b></del> $49</p><s> </s>')
+        self.assertEqual(out.split("\n"), ["11:55", "[crossed out: 10:00]", "[crossed out: $99]", "$49"])
+
     def test_booking_html_reads_as_text(self):
         # A travel site's HTML-only mail with CSS in <style>; an airline's plain part that's padding.
         page = ('<html><head><style>@font-face { font-family: X; }</style></head><body>'
