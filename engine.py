@@ -206,6 +206,11 @@ _PAYMENT = re.compile(r"\b(pay|pays|paid|paying|(?:auto-?)?payments?|auto-?pay|b
                       r"invoice|installments?)\b", re.I)
 
 
+# What a payment that goes out by itself may be called instead ("your plan will auto-renew").
+_RENEWAL = re.compile(r"\b(?:auto(?:matic(?:ally)?)?[- ]?)?(?:renew(?:s|al|als|ed)?|charge[sd]?)\b"
+                      r"|\bsubscription\b", re.I)
+
+
 def _amounts(text: str) -> set:
     return {round(float(n.replace(",", "")), 2) for n in _AMOUNT.findall(text or "")}
 
@@ -1079,7 +1084,8 @@ Return [] if none."""
                                           f"tracking a reply on this thread (#{existing['id']})")
                 converted.append(email['id'])
             elif (due and claim.get('automatic') is True
-                  and _PAYMENT.search(f"{what} {email['subject']} {email.get('snippet', '')}")):
+                  and any(kind.search(f"{what} {email['subject']} {email.get('snippet', '')}")
+                          for kind in (_PAYMENT, _RENEWAL))):
                 sender_name = email['sender'].split('<')[0].strip(' "') or email['sender']
                 _keep_automatic(state, sender_name, due, email, self.now_fn())
                 _note("email-screen", f"not tracking {email['subject']!r}: the payment on {due} "

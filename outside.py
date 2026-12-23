@@ -8,7 +8,8 @@ its own ending, and the system prompt says what the fence means. See ADR 0017.
 import secrets
 
 # Tools whose whole result is other people's words. (The evals mark their stand-ins too.)
-READERS = frozenset({"read_email_thread", "check_packages", "web_search", "fetch_webpage"})
+READERS = frozenset({"read_email_thread", "check_packages", "web_search", "fetch_webpage",
+                     "browse_and_report"})
 
 
 def mark(text: str) -> str:

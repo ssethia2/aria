@@ -670,6 +670,14 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
             self.assertEqual(lines(3), ["💳 Acme Hiring takes $19.25 today (automatic)"])
             self.assertEqual(lines(4), [])
 
+    def test_a_plan_that_renews_by_itself_is_not_a_commitment_either(self):
+        state, add, _ = self._screen_dated("Your plan will auto-renew on November 3.", [{
+            "id": "m1", "reason": "renews", "needs_reply": False,
+            "deadline": {"date": "2026-11-03", "quote": "on November 3", "automatic": True,
+                         "what": "Auto-renewal charge for the Acme plan"}}])
+        add.assert_not_called()
+        self.assertEqual(state["automatic"][0]["due"], "2026-11-03")
+
     def test_a_bill_the_user_pays_is_still_tracked(self):
         for automatic in (False, None, "true"):
             state, add, _ = self._payment("Your $19.25 payment is due on November 3.", automatic)
