@@ -69,6 +69,7 @@ def _parse(raw_bytes) -> dict:
         'snippet': ' '.join(body.split())[:200],
         'message_id': msg.get('Message-ID', '').strip(),
         'list_unsubscribe': msg.get('List-Unsubscribe', ''),  # bulk-mail marker
+        'auth': msg.get('Authentication-Results', ''),        # who the receiving server says sent it
     }
 
 

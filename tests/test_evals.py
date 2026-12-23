@@ -288,9 +288,10 @@ class TestSandbox(unittest.TestCase):
                                 "list_commitments": "overridden"}) as sb:
             tools = {t.name: t for t in sb.tools}
             ws = tools["web_search"]
-            self.assertEqual(ws.invoke({"query": "salute"}), "first salute")
-            self.assertEqual(ws.invoke({"query": "x"}), "second")
-            self.assertEqual(ws.invoke({"query": "y"}), "second")      # last repeats
+            self.assertIn("\nfirst salute\n", ws.invoke({"query": "salute"}))
+            self.assertIn("\nsecond\n", ws.invoke({"query": "x"}))
+            self.assertIn("\nsecond\n", ws.invoke({"query": "y"}))      # last repeats
+            self.assertIn("written by other people", ws.invoke({"query": "y"}))   # as the real one is
             self.assertEqual(tools["list_commitments"].invoke({}), "overridden")
 
     def test_side_channels_sealed_and_restored(self):

@@ -789,6 +789,8 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         api.get.side_effect = lambda **kw: MagicMock(execute=MagicMock(return_value={
             'payload': {'headers': [{'name': 'Subject', 'value': msgs[kw['id']][1]},
                                     {'name': 'From', 'value': msgs[kw['id']][2]},
+                                    {'name': 'Authentication-Results', 'value': 'mx.google.com; dmarc=pass '
+                                     'header.from=' + msgs[kw['id']][2].rpartition('@')[2].strip('>')},
                                     {'name': 'To', 'value': msgs[kw['id']][2]}]},
             'snippet': msgs[kw['id']][3]}))
         return service

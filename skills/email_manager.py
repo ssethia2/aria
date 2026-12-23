@@ -227,6 +227,7 @@ def apply_label_to_email(service, email_id, label_id):
     service.users().messages().modify(userId='me', id=email_id, body=body).execute()
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import outside
 from memory import load_profile, update_profile
 from langchain_core.tools import tool
 @tool
@@ -427,8 +428,9 @@ def read_email_thread(search_query: str) -> str:
                    if 'Daily Assistant Summary' not in e.get('subject', '')] or matches
         if not matches:
             return f"I searched your inbox for {search_query!r} but found nothing matching."
-        return "\n\n".join(f"From: {m.get('sender', '?')}\nSubject: {m.get('subject', '?')}\n\n"
-                           f"{m.get('snippet', '')}" for m in matches[:_THREADS_SHOWN])
+        return outside.mark("\n\n".join(
+            f"From: {m.get('sender', '?')}\nSubject: {m.get('subject', '?')}\n\n"
+            f"{m.get('snippet', '')}" for m in matches[:_THREADS_SHOWN]))
 
     service = get_gmail_service()
     if not service:
@@ -466,9 +468,10 @@ def read_email_thread(search_query: str) -> str:
         parts.append(f"From: {h.get('From', '?')}\n"
                      f"Subject: {h.get('Subject', '?')}\n"
                      f"Date: {h.get('Date', '?')}\n\n{text}")
-    return (f"Matching threads for {search_query!r}, newest first:\n" + "\n".join(listing)
-            + "\n\nThread 1 in full, most recent messages first:\n\n"
-            + "\n\n--- earlier ---\n\n".join(reversed(parts)))
+    return outside.mark(
+        f"Matching threads for {search_query!r}, newest first:\n" + "\n".join(listing)
+        + "\n\nThread 1 in full, most recent messages first:\n\n"
+        + "\n\n--- earlier ---\n\n".join(reversed(parts)))
 
 
 def user_has_replied(subject, since=None):

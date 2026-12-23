@@ -27,6 +27,8 @@ import tempfile
 import threading
 from unittest.mock import patch
 
+import outside
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # A made-up owner (Alex): profile, people and standing rules the scenarios are written
@@ -265,7 +267,9 @@ class Sandbox:
                 out = sandbox.overrides[name]
                 if isinstance(out, list):
                     out = out[min(n, len(out) - 1)] if out else GENERIC_FAKE
-                return _render(str(out), call_args)
+                out = _render(str(out), call_args)
+                # Marked as other people's words, as the real tool's result is.
+                return outside.mark(out) if name in outside.READERS else out
             if name in REAL_TOOLS:
                 return orig(*args, **kwargs)
             return _render(DEFAULT_FAKES.get(name, GENERIC_FAKE), call_args)

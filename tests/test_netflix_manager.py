@@ -10,14 +10,19 @@ from unittest.mock import MagicMock, patch
 from skills import netflix_manager
 
 
-def _service_with_html(html: str):
+NETFLIX = [{'name': 'Authentication-Results',
+            'value': 'mx.google.com; dmarc=pass (p=REJECT) header.from=netflix.com'},
+           {'name': 'From', 'value': 'Netflix <info@account.netflix.com>'}]
+
+
+def _service_with_html(html: str, headers=NETFLIX):
     data = base64.urlsafe_b64encode(html.encode()).decode()
     service = MagicMock()
     service.users.return_value.messages.return_value.list.return_value \
         .execute.return_value = {'messages': [{'id': 'n1'}]}
     service.users.return_value.messages.return_value.get.return_value \
         .execute.return_value = {
-            'payload': {'mimeType': 'text/html', 'parts': [],
+            'payload': {'mimeType': 'text/html', 'parts': [], 'headers': headers,
                         'body': {'data': data}}}
     return service
 
@@ -31,9 +36,34 @@ class TestLinkExtraction(unittest.TestCase):
         self.assertIn('update-primary-location', link)
 
     def test_falls_back_to_anchor_text(self):
-        html = '<a href="https://nflx.it/t/xyz">Yes, this was me</a>'
+        html = '<a href="https://www.netflix.com/t/xyz">Yes, this was me</a>'
         link = netflix_manager.extract_netflix_link(_service_with_html(html))
-        self.assertEqual(link, 'https://nflx.it/t/xyz')
+        self.assertEqual(link, 'https://www.netflix.com/t/xyz')
+
+    def test_a_link_that_leaves_netflix_is_never_picked(self):
+        for url in ('https://evil.example/account/update-primary-location',
+                    'https://netflix.com.evil.example/household', 'https://notnetflix.com/household',
+                    'http://www.netflix.com/account/update-primary-location',
+                    'http://169.254.169.254/household'):
+            html = f'<a href="{url}">Update Netflix Household</a>'
+            self.assertIsNone(netflix_manager.extract_netflix_link(_service_with_html(html)), url)
+
+    def test_an_email_only_dressed_as_netflix_is_not_opened(self):
+        # The subject is all the search goes by, and anyone can write that.
+        html = '<a href="https://www.netflix.com/account/update-primary-location">Update</a>'
+        fakes = ([NETFLIX[1]],                                                # nothing vouches for it
+                 [{'name': 'Authentication-Results',
+                   'value': 'mx.google.com; dmarc=fail header.from=netflix.com'}, NETFLIX[1]],
+                 [{'name': 'Authentication-Results',
+                   'value': 'mx.google.com; dmarc=pass header.from=evil.example'},
+                  {'name': 'From', 'value': 'Netflix <info@evil.example>'}])
+        for headers in fakes:
+            with patch.object(netflix_manager, 'get_netflix_gmail_service',
+                              return_value=_service_with_html(html, headers)), \
+                 patch.object(netflix_manager, 'click_netflix_update') as click:
+                msg = netflix_manager.update_netflix_household.invoke({})
+            click.assert_not_called()
+            self.assertIn("may be a fake", msg)
 
     def test_no_blind_first_link_grab(self):
         """A random tracking link must NOT be returned (the /browse incident)."""

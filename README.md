@@ -51,7 +51,7 @@ Mention a promise, a deadline, a reply you owe, or a recurring task — even in 
 | Area | What it does |
 |---|---|
 | **Commitments** | Capture promises/deadlines/replies-owed/birthdays from chat; timed & recurring reminders; judgment-based chasing so nothing slips |
-| **Email** | Triage, a once-daily digest (not noisy pings), and reply *drafts* you approve — via Gmail API **or** plain IMAP/SMTP (no Google Cloud project needed) |
+| **Email** | Triage, a text when someone you write to sends something that matters, and reply *drafts* you approve. Mail can't give her orders — via Gmail API **or** plain IMAP/SMTP (no Google Cloud project needed) |
 | **Calendar** | Create / edit / delete Google Calendar events, with per-user rules (e.g. mirror to a shared calendar, color-coded) |
 | **Notes & lists** | A full notes system, plus a grocery list that builds itself from a recipe or dish name |
 | **Research & web** | Web search + page reading; an agentic browser that explores a task (e.g. fill a form, find options) and reports back — never spending your money |

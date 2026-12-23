@@ -7,6 +7,9 @@ Requires: `playwright install chromium`. Authorize the account first via auth_ne
 """
 import os
 import base64
+from urllib.parse import urlparse
+
+import senders
 from bs4 import BeautifulSoup
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -39,8 +42,20 @@ CTA_TEXT_HINTS = ['update', 'confirm', 'household', 'yes, this was me', "i'm tra
 SKIP_HREF_HINTS = ['unsubscribe', 'help.netflix', 'privacy', 'browse']
 
 
+NOT_NETFLIX = "not netflix"        # the newest household email isn't provably theirs
+
+
+def _is_netflix(url: str) -> bool:
+    parts = urlparse(url)
+    host = (parts.hostname or '').lower()
+    return parts.scheme == 'https' and (host == 'netflix.com' or host.endswith('.netflix.com'))
+
+
 def extract_netflix_link(service) -> str:
-    """Finds the most recent Netflix Household update email and extracts the secure CTA link."""
+    """The update link in the most recent Netflix Household email that really is Netflix's.
+
+    The subject line is anyone's to write, and the link in it gets opened and clicked with
+    nobody watching, so the sender must be proven and the link must lead to netflix.com."""
     try:
         results = service.users().messages().list(
             userId='me', q=HOUSEHOLD_EMAIL_QUERY, maxResults=5).execute()
@@ -53,6 +68,12 @@ def extract_netflix_link(service) -> str:
         msg = service.users().messages().get(userId='me', id=msg_id, format='full').execute()
         
         payload = msg.get('payload', {})
+        headers = payload.get('headers', [])
+        sender = next((h['value'] for h in headers if h['name'].lower() == 'from'), '')
+        if not (senders.org(senders.address(sender).rpartition('@')[2]) == 'netflix.com'
+                and senders.proven(sender, senders.auth_of(headers))):
+            print(f"[netflix] ignored a household email not proven to be Netflix's: {sender!r}")
+            return NOT_NETFLIX
         parts = payload.get('parts', [])
         
         html_data = None
@@ -72,7 +93,7 @@ def extract_netflix_link(service) -> str:
         soup = BeautifulSoup(html_content, 'html.parser')
         
         links = [l for l in soup.find_all('a', href=True)
-                 if not any(s in l['href'].lower() for s in SKIP_HREF_HINTS)]
+                 if _is_netflix(l['href']) and not any(s in l['href'].lower() for s in SKIP_HREF_HINTS)]
 
         # 1) The href itself is the strongest signal (real CTA paths).
         for link in links:
@@ -195,6 +216,9 @@ def update_netflix_household() -> str:
     print("Fetching recent Netflix emails...")
     link = extract_netflix_link(service)
 
+    if link == NOT_NETFLIX:
+        return ("The newest household-update email couldn't be verified as really coming from "
+                "Netflix, so I didn't open its link. It may be a fake.")
     if not link:
         return ("Couldn't find a household-update email — or a usable update link inside "
                 "one — in the secondary inbox.")

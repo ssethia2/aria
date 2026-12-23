@@ -6,6 +6,7 @@ summarizes. Reuses the primary Gmail service.
 """
 import re
 
+import outside
 from langchain_core.tools import tool
 
 from skills.email_manager import get_gmail_service
@@ -60,4 +61,4 @@ def check_packages(max_results: int = 15) -> str:
         if track:
             line += f"\n  {track[0]} {track[1]} → {track[2]}"
         out.append(line)
-    return "Recent shipping/delivery emails:\n" + "\n".join(out)
+    return "Recent shipping/delivery emails:\n" + outside.mark("\n".join(out))

@@ -237,8 +237,21 @@ class TestWaitingOn(StoreMixin, unittest.TestCase):
         sit = {"calendar": [], "mail": {cid: mail}}
         verdict = [dict(v, commitment_id=cid) for v in verdict]
         with patch.object(situation, "around", return_value=sit), \
+             patch.object(engine.senders, "doubt", return_value=self.doubt), \
+             patch.object(EmailDigestMonitor, "_service", return_value=None), \
              patch.object(engine, "ask", return_value=json.dumps(verdict)):
             return engine.reconcile(datetime.now()), cid
+
+    doubt = None
+
+    def test_a_reply_from_a_sender_who_cant_be_trusted_closes_nothing(self):
+        self.doubt = "you've never written to that address"
+        notes, cid = self.reconcile(
+            [{"source": "mail", "quote": "Re: Offer details", "evidence": "x"}],
+            [{"direction": "received", "who": "Sam Rivera <sam@elsewhere.example>",
+              "subject": "Re: Offer details", "snippet": "Any Monday.", "after": 3600}])
+        self.assertEqual([c["id"] for c in cm.get_open_commitments()], [cid])
+        self.assertEqual(notes, [])
 
     def test_their_reply_closes_it_and_tells_him(self):
         notes, _ = self.reconcile(

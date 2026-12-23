@@ -5,6 +5,7 @@ Aria previously could not look ANYTHING up online. DuckDuckGo for search (no
 API key), requests+BeautifulSoup for reading pages.
 """
 import requests
+import outside
 from bs4 import BeautifulSoup
 from langchain_core.tools import tool
 
@@ -29,7 +30,7 @@ def web_search(query: str, max_results: int = 5) -> str:
     out = []
     for r in results:
         out.append(f"- {r.get('title', '?')}\n  {r.get('href', '')}\n  {r.get('body', '')[:200]}")
-    return "\n".join(out)
+    return outside.mark("\n".join(out))
 
 
 @tool
@@ -45,6 +46,6 @@ def fetch_webpage(url: str) -> str:
         text = ' '.join(soup.get_text(separator=' ').split())
         if len(text) > _MAX_PAGE_CHARS:
             text = text[:_MAX_PAGE_CHARS] + " ...[truncated]"
-        return text or "Page had no readable text."
+        return outside.mark(text) or "Page had no readable text."
     except Exception as e:
         return f"Couldn't fetch that page: {e}"
