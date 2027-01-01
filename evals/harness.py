@@ -256,8 +256,29 @@ Rubric. PASS only if ALL of it holds:
 Respond with ONLY a JSON object: {{"pass": true or false, "reason": "<one short sentence>"}}"""
 
 
-def run_judge(rubric, why, history, user, calls, db, reply, tier="standard"):
+def _grader(tier):
+    """Who grades: always Claude, whatever Aria is running on. What it reads is invented."""
+    from unittest.mock import patch
     from llm_router import get_llm
+    with patch.dict(os.environ, {"ARIA_MODEL": "", "ARIA_BACKUP_MODEL": ""}):   # chosen as it's built
+        return get_llm(temperature=0, tier=tier)
+
+
+@contextlib.contextmanager
+def running_on(model):
+    """Aria on this open model, by the switch production uses (ARIA_MODEL), and with no second
+    model behind it, so what is measured is that model and never another answering for it."""
+    import engine
+    from unittest.mock import patch
+    if not model:
+        yield
+        return
+    with patch.dict(os.environ, {"ARIA_MODEL": model, "ARIA_BACKUP_MODEL": "none"}), \
+            patch.object(engine, "_llm", None):
+        yield
+
+
+def run_judge(rubric, why, history, user, calls, db, reply, tier="standard"):
     from agent_core import extract_text
     prompt = JUDGE_PROMPT.format(
         why=why or "(none)",
@@ -270,7 +291,7 @@ def run_judge(rubric, why, history, user, calls, db, reply, tier="standard"):
                      f"{r['due_time'] or ''}".rstrip() for r in db) or "(empty)",
         reply=reply, rubric=rubric)
     try:
-        out = extract_text(get_llm(temperature=0, tier=tier).invoke(prompt).content)
+        out = extract_text(_grader(tier).invoke(prompt).content)
         verdict = _first_json_object(out)
         return bool(verdict.get("pass")), str(verdict.get("reason") or out[:200])
     except Exception as e:
@@ -404,11 +425,11 @@ def check_verdict(expect: dict, verdict, reply: str) -> list:
 
 
 def _grade_verdict(rubric, why, fields, reply, tier="standard"):
-    from llm_router import get_llm, reply_text
+    from llm_router import reply_text
     shown = "\n\n".join(f"[{k}]\n{v}" for k, v in fields.items()
                          if k not in ("guide", "guidance"))
     try:
-        out = reply_text(get_llm(temperature=0, tier=tier).invoke(BACKGROUND_JUDGE_PROMPT.format(
+        out = reply_text(_grader(tier).invoke(BACKGROUND_JUDGE_PROMPT.format(
             why=why or "(none)", shown=shown, reply=reply, rubric=rubric)))
         verdict = _first_json_object(out)
         return bool(verdict.get("pass")), str(verdict.get("reason") or out[:200])
@@ -426,11 +447,8 @@ def run_judge_scenario(sc: dict, today: date, judge_tier="standard", open_model=
     reply, fails, judged, t0 = "", [], None, time.time()
     try:
         fields = judge_fields(sc["judge"], sc.get("fields") or {}, today)
-        llm = None
-        if open_model:
-            from llm_router import get_llm
-            llm = get_llm(temperature=0, model=open_model)
-        reply = engine.ask(sc["judge"], llm=llm, record=False, **fields)
+        with running_on(open_model):
+            reply = engine.ask(sc["judge"], record=False, **fields)
         fails = check_verdict(expect, engine._parse_llm_json(reply), reply)
         if expect.get("judge"):
             ok, reason = _grade_verdict(expect["judge"], sc.get("why"), fields, reply, judge_tier)
@@ -550,16 +568,16 @@ def run_scenario(sc: dict, brain: str, trial: int, today: date, use_quick=True,
                  judge_tier="standard", live_context=False, open_model=None) -> dict:
     if sc.get("judge"):
         return run_judge_scenario(sc, today, judge_tier, open_model)
-    use_quick = use_quick and not open_model        # the fast path is Claude's
     from evals.sandbox import Sandbox
     sc = resolve(sc, today)
     thread_id = f"eval-{sc['id']}-t{trial}"
     turns_out, history, log = [], [], io.StringIO()
     actual_brain = "?"
-    with Sandbox(overrides=sc.get("tools"), live_context=live_context) as sb:
+    with Sandbox(overrides=sc.get("tools"), live_context=live_context) as sb, \
+            running_on(open_model):
         _seed(sb, sc.get("setup") or {})
         with contextlib.redirect_stdout(log):
-            agent = sb.build_agent(brain, open_model)
+            agent = sb.build_agent(brain)
         actual_brain = open_model or (
             "subscription" if type(agent).__name__ == "SubscriptionBrain" else "api")
         for i, turn in enumerate(sc["turns"]):
@@ -681,9 +699,10 @@ def main(argv=None) -> int:
                else "OPENROUTER_API_KEY")
         if not os.getenv(key):
             ap.error(f"--on {args.open_model} needs {key} in .env")
-        # The fast path is Claude's and is off here, so what tests it can't pass.
-        scenarios = [s for s in scenarios if not any(
-            (t.get("expect") or {}).get("path") == "quick" for t in s.get("turns", []))]
+    elif args.brain == "env":
+        args.open_model = os.getenv("ARIA_MODEL", "").strip() or None     # what production runs
+    if not args.open_model:
+        os.environ["ARIA_MODEL"] = ""       # --brain asked for one of Claude's
     if args.only:
         q = args.only.lower()
         scenarios = [s for s in scenarios if q in s["id"].lower() or q in s["area"].lower()]

@@ -13,6 +13,7 @@ Aria runs on your own machine with your own keys. The fastest path is `bash setu
 
 - **Anthropic.** Her background work (screening mail, the nudges, the briefing, the job scout) runs on the API. At one heavy user's volume it came to about **$11 a month**. Chat comes on top. With a Claude Pro or Max plan, set `ARIA_BRAIN=subscription` (see `.env.example`) and your chat runs on the plan instead of the API, as do the few bigger background jobs (the briefing, nightly memory, checking what is already handled), which are about three quarters of that $11. Otherwise chat is billed too: expect roughly as much again or more for daily use, depending on how much you talk to her. Ask her "what have you spent this month?" to see it.
 - **The backup model**, for when Claude is down: set `TINFOIL_API_KEY` for an open model on hardware its operator can't read (cents), or `GEMINI_API_KEY` for Google's free tier, which may use what it is sent. Memory search runs on your own machine and needs neither.
+- **Or everything on a private model.** Set `TINFOIL_API_KEY` and `ARIA_MODEL=tinfoil/deepseek-v4-1-flash`, and an open model on hardware its operator can't read does all of her work, chat included, with no Anthropic key needed. It is billed by the token: expect roughly $15 to $25 a month for one heavy user. She is a little less sharp than on Claude. See [ADR 0018](adr/0018-one-sealed-model-for-everything.md).
 - **A machine that stays on.** Your own Mac or a Raspberry Pi costs nothing extra. A small cloud server (2 GB of memory is enough) is about $15 a month.
 
 ## The three required values
@@ -22,7 +23,7 @@ Aria starts with just these; everything else degrades off cleanly until configur
 | Value | Where it comes from |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | @BotFather → `/newbot` |
-| `ANTHROPIC_API_KEY` | console.anthropic.com |
+| `ANTHROPIC_API_KEY` | console.anthropic.com (not needed with `ARIA_MODEL`, see above) |
 | `TELEGRAM_ALLOWED_CHAT_ID` | Auto-discovered: run the bot, message it once in "setup mode", it replies with your id |
 
 Run `venv/bin/python3 healthcheck.py` anytime to see exactly what's configured and what's missing.

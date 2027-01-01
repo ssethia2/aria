@@ -45,6 +45,7 @@ from dotenv import load_dotenv
 import jobs as _jobs
 import applications as _applications
 import apply as _apply
+import guard
 import matters as _matters
 import senders
 import trips
@@ -154,8 +155,8 @@ def ask(judge: str, llm=None, record: bool = True, **fields) -> str:
         else:
             from llm_router import get_llm
             llm = get_llm(temperature=0, tier=tier)
-    from llm_router import reply_text
-    prompt = template.format(**fields)
+    from llm_router import reply_text, with_days
+    prompt = with_days(template.format(**fields))
     text = reply_text(llm.invoke(prompt))
     if not isinstance(text, str):
         text = str(text)
@@ -345,16 +346,8 @@ def _llm_text(response) -> str:
 
 
 def _parse_llm_json(content: str):
-    """Extract the first JSON array/object from an LLM reply.
-
-    Light-tier models wrap output in ```json fences and add commentary despite
-    instructions (seen live 2026-06-10); a plain json.loads chokes on that.
-    Raises json.JSONDecodeError if no JSON is found.
-    """
-    match = re.search(r'\[.*\]|\{.*\}', content, re.DOTALL)
-    if not match:
-        raise json.JSONDecodeError("no JSON block found", content, 0)
-    return json.loads(match.group(0))
+    from llm_router import parse_json
+    return parse_json(content)
 
 
 def _record_to_memory(text: str):
@@ -593,6 +586,8 @@ ready; only that THIS payment was made or posted is proof. When in doubt, it is 
 Return ONLY a raw JSON array (no markdown), one object per commitment proven done:
 [{{"commitment_id": <number>, "email_id": "<email id>", "evidence": "<what the email shows, a few words>"}}]
 Return [] if none — that should be the common case."""
+
+    KEEP_TRYING = 12 * 3600     # with no model, how long unread mail waits before she says so
 
     # Kinds an email can prove done. reply_owed has its own sent-mail check
     # (ReplyResolveMonitor); birthdays and other recurring items roll forward, never close.
@@ -950,7 +945,7 @@ Return [] if none."""
                 return
             query = f"in:inbox after:{int(last_ts - 120)}"  # 2-min overlap; dedupe handles repeats
             resp = service.users().messages().list(
-                userId='me', q=query, maxResults=20).execute()
+                userId='me', q=query, maxResults=50).execute()
             fetched = []
             for m in resp.get('messages', []):
                 msg = service.users().messages().get(userId='me', id=m['id']).execute()
@@ -1004,9 +999,20 @@ Return [] if none."""
         # away about interview invites") used to reach only the chat agent, so the screener
         # kept doing exactly what the user had told Aria not to.
         from instructions import render_for_prompt
-        content = ask("email-screen", rules=render_for_prompt() or "(none)",
-                      emails=json.dumps(emails, indent=2), guide=situation.MAIL_GUIDE,
-                      today=self.now_fn().strftime('%A %Y-%m-%d'), **motion)
+        try:
+            content = ask("email-screen", rules=render_for_prompt() or "(none)",
+                          emails=json.dumps(emails, indent=2), guide=situation.MAIL_GUIDE,
+                          today=self.now_fn().strftime('%A %Y-%m-%d'), **motion)
+        except Exception:
+            if now_ts - last_ts < self.KEEP_TRYING:
+                # No model answered, so nobody has read these: the next check starts from here.
+                state["last_check_ts"], state["seen_ids"] = last_ts, seen
+                raise
+            subjects = ", ".join(f"“{' '.join(str(e['subject']).split())[:60]}”" for e in emails[:5])
+            state.setdefault("order_notes", []).append(
+                f"⚠️ My model has been down, so I haven't read {len(emails)} of your emails: {subjects}"
+                f"{' and more' if len(emails) > 5 else ''}. Worth a look yourself.")
+            return []
         try:
             flagged = _parse_llm_json(content)
         except json.JSONDecodeError:
@@ -2250,6 +2256,7 @@ JUDGES = {
     "role-fit": (_jobs.FIT_PROMPT, "light"),
     "applications-adopt": (_applications.ADOPT_PROMPT, "light"),
     "application-answers": (_apply.ANSWERS_PROMPT, "standard"),
+    "asked-for": (guard.PROMPT, "light"),
 }
 
 

@@ -116,8 +116,8 @@ model tier are production's (`engine.JUDGES`). Nothing is fetched and nothing is
 `--on MODEL` runs her on an open-weight model instead, chat and judges alike, to see whether
 one could take over. `tinfoil/<model>` is Tinfoil, which runs models in hardware it can't read
 (`TINFOIL_API_KEY` in `.env`); any other name is an OpenRouter id (`OPENROUTER_API_KEY`), on
-hosts that keep nothing. There is no fallback to hide a failure, the fast path is off, Claude
-still grades, and only the invented scenarios are sent: it refuses `--replay` and
+hosts that keep nothing. It is the switch production uses (`ARIA_MODEL`, ADR 0018), with no
+second model to hide a failure. Claude still grades, and only the invented scenarios are sent: it refuses `--replay` and
 `--live-context`.
 
 ```yaml

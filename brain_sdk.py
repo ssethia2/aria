@@ -144,7 +144,7 @@ def _mirror_entry(kind: str, content: str) -> dict:
     return {"type": kind, "content": content, "at": datetime.now().isoformat(timespec="minutes")}
 
 
-def _recent_context(thread_id: str, limit: int = CONTEXT_TURNS) -> str:
+def _recent_context(thread_id: str, limit: int = CONTEXT_TURNS, chars: int = 400) -> str:
     """The last few conversation turns from the unified mirror (both engines write it) —
     the bridge that lets a fallback turn, or a new day's session, pick up mid-conversation."""
     with _lock:
@@ -153,7 +153,7 @@ def _recent_context(thread_id: str, limit: int = CONTEXT_TURNS) -> str:
     def line(m):
         when = stamp(datetime.fromisoformat(m["at"])) + " " if m.get("at") else ""
         who = "User" if m.get("type") == "human" else "Aria"
-        return f"{when}{who}: {(m.get('content') or '')[:400]}"
+        return f"{when}{who}: {(m.get('content') or '')[:chars]}"
     return "\n".join(line(m) for m in mirror[-limit:])
 
 
@@ -352,8 +352,126 @@ def answer(asked) -> AIMessage:
     return AIMessage(content=said["text"])
 
 
-class SubscriptionBrain:
+class Mirrored:
+    """The half of an owner's brain that doesn't depend on the model: one conversation a day,
+    bridged from the mirror of recent turns, with what she remembers and what her background
+    side has sent since. SubscriptionBrain runs it on Claude, OpenBrain on an open model."""
+
+    KIND = None         # whose sessions these are: one brain can't resume the other's
+
+    def _can_resume(self, session: str) -> bool:
+        return True
+
+    def _compose(self, thread_id: str, text: str):
+        """(prompt, session to resume or None, how many engine notes it carries)."""
+        today = date.today().isoformat()
+        with _lock:
+            state = _load_state()
+            th = state.get("threads", {}).get(thread_id, {})
+            # One SDK session per day. A session resumed since July re-read its whole history
+            # every turn (226K tokens by 2026-10), and its own "my clock's off" from one
+            # date slip kept her asking for the date days later. A new day starts fresh,
+            # bridged from the mirror with each carried-over line dated.
+            session = (th.get("session_id") if th.get("session_day") == today
+                       and th.get("session_on", "claude") == self.KIND else None)
+            if session is not None and not self._can_resume(session):
+                session = None
+            unsynced = list(th.get("unsynced", []))
+            notes = list(th.get("notes", []))
+            has_history = bool(th.get("messages"))
+
+        prompt = text
+        if session is None and has_history:
+            prompt = (f"<recent_conversation>For continuity — your most recent exchanges with "
+                      f"the user (context only, already answered):\n"
+                      f"{_recent_context(thread_id)}</recent_conversation>\n\n{prompt}")
+        elif unsynced:
+            # Exchanges served by the API fallback while the subscription was limited are
+            # absorbed into this turn's prompt, then cleared on success — so the SDK
+            # session regains continuity instead of a hole. (A new session's mirror bridge
+            # above already includes them.)
+            gap = "\n".join(f"User: {u['you']}\nAria: {u['aria']}" for u in unsynced)
+            prompt = (f"<missed_context>While you were unavailable, these exchanges were "
+                      f"handled for you (already answered — context only, do not re-answer):"
+                      f"\n{gap}</missed_context>\n\n{prompt}")
+        if session is not None and notes:
+            # What the engine texted them since this session's last turn. Without it a
+            # resumed session never saw its own heads-up, so "yes" to "want me to draft
+            # the thank-you?" landed on a session with no idea what it had offered.
+            sent = "\n".join(f"{stamp(datetime.fromisoformat(n['at']))} {n['content'][:600]}"
+                             for n in notes)
+            prompt = (f"<sent_since_your_last_turn>Your background engine sent them these "
+                      f"messages after your last exchange — the user may be replying to one:\n"
+                      f"{sent}</sent_since_your_last_turn>\n\n{prompt}")
+
+        remembered = _recall(text)
+        if remembered:
+            prompt = (f"<what_you_remember>Things you already know that may bear on this "
+                      f"(dated; when two conflict, the newer wins). Use them before searching "
+                      f"email, and don't recite them back unasked:\n{remembered}"
+                      f"</what_you_remember>\n\n{prompt}")
+        return prompt, session, len(notes)
+
+    def _keep(self, thread_id: str, text: str, reply: str, session: str, n_notes: int):
+        """The finished turn, into the mirror and tonight's memory."""
+        with _lock:
+            state = _load_state()
+            th = state.setdefault("threads", {}).setdefault(thread_id, {})
+            th["session_id"] = session
+            th["session_day"] = date.today().isoformat()
+            th["session_on"] = self.KIND
+            th["unsynced"] = []          # the gap is absorbed — clear only on success
+            # Drop only the notes this turn carried; one the engine sent mid-turn waits.
+            th["notes"] = th.get("notes", [])[n_notes:]
+            mirror = th.setdefault("messages", [])
+            mirror.extend([_mirror_entry("human", text), _mirror_entry("ai", reply)])
+            th["messages"] = mirror[-MIRROR_MAX:]
+            _save_state(state)
+        _remember(text, reply)
+
+    @staticmethod
+    def _thread_of(config) -> str:
+        return ((config or {}).get("configurable", {}) or {}).get("thread_id", "default")
+
+    @staticmethod
+    def _text_of(payload) -> str:
+        msgs = (payload or {}).get("messages", [])
+        return getattr(msgs[-1], "content", "") if msgs else ""
+
+    def get_state(self, config):
+        with _lock:
+            mirror = _load_state().get("threads", {}) \
+                .get(self._thread_of(config), {}).get("messages", [])
+        msgs = [HumanMessage(content=m["content"]) if m.get("type") == "human"
+                else AIMessage(content=m["content"]) for m in mirror]
+        return SimpleNamespace(values={"messages": msgs})
+
+    def update_state(self, config, update):
+        entries = []
+        for m in (update or {}).get("messages", []):
+            kind = "human" if isinstance(m, HumanMessage) else "ai"
+            entries.append(_mirror_entry(kind, getattr(m, "content", "") or ""))
+        if not entries:
+            return
+        with _lock:
+            state = _load_state()
+            th = state.setdefault("threads", {}).setdefault(self._thread_of(config), {})
+            th["messages"] = (th.get("messages", []) + entries)[-MIRROR_MAX:]
+            if all(e["type"] == "ai" for e in entries):
+                # An engine message (no human turn): the live session hasn't seen it, so
+                # it rides into the next turn's prompt (_run_turn).
+                th["notes"] = (th.get("notes", []) + entries)[-8:]
+            _save_state(state)
+        # A fallback or quick-path exchange is still a conversation worth remembering.
+        for said, answered in zip(entries, entries[1:]):
+            if said["type"] == "human" and answered["type"] == "ai":
+                _remember(said["content"], answered["content"])
+
+
+class SubscriptionBrain(Mirrored):
     """LangGraph-shaped facade over the Claude Agent SDK. Owner-only."""
+
+    KIND = "claude"
 
     def __init__(self, tools=None):
         from claude_agent_sdk import create_sdk_mcp_server  # raises if SDK missing
@@ -405,50 +523,7 @@ class SubscriptionBrain:
         on_tool as they happen (for progress notes)."""
         from claude_agent_sdk import query
 
-        today = date.today().isoformat()
-        with _lock:
-            state = _load_state()
-            th = state.get("threads", {}).get(thread_id, {})
-            # One SDK session per day. A session resumed since July re-read its whole history
-            # every turn (226K tokens by 2026-10), and its own "my clock's off" from one
-            # date slip kept her asking for the date days later. A new day starts fresh,
-            # bridged from the mirror with each carried-over line dated.
-            session = th.get("session_id") if th.get("session_day") == today else None
-            unsynced = list(th.get("unsynced", []))
-            notes = list(th.get("notes", []))
-            has_history = bool(th.get("messages"))
-
-        prompt = text
-        if session is None and has_history:
-            prompt = (f"<recent_conversation>For continuity — your most recent exchanges with "
-                      f"the user (context only, already answered):\n"
-                      f"{_recent_context(thread_id)}</recent_conversation>\n\n{prompt}")
-        elif unsynced:
-            # Exchanges served by the API fallback while the subscription was limited are
-            # absorbed into this turn's prompt, then cleared on success — so the SDK
-            # session regains continuity instead of a hole. (A new session's mirror bridge
-            # above already includes them.)
-            gap = "\n".join(f"User: {u['you']}\nAria: {u['aria']}" for u in unsynced)
-            prompt = (f"<missed_context>While you were unavailable, these exchanges were "
-                      f"handled for you (already answered — context only, do not re-answer):"
-                      f"\n{gap}</missed_context>\n\n{prompt}")
-        if session is not None and notes:
-            # What the engine texted them since this session's last turn. Without it a
-            # resumed session never saw its own heads-up, so "yes" to "want me to draft
-            # the thank-you?" landed on a session with no idea what it had offered.
-            sent = "\n".join(f"{stamp(datetime.fromisoformat(n['at']))} {n['content'][:600]}"
-                             for n in notes)
-            prompt = (f"<sent_since_your_last_turn>Your background engine sent them these "
-                      f"messages after your last exchange — the user may be replying to one:\n"
-                      f"{sent}</sent_since_your_last_turn>\n\n{prompt}")
-
-        remembered = _recall(text)
-        if remembered:
-            prompt = (f"<what_you_remember>Things you already know that may bear on this "
-                      f"(dated; when two conflict, the newer wins). Use them before searching "
-                      f"email, and don't recite them back unasked:\n{remembered}"
-                      f"</what_you_remember>\n\n{prompt}")
-
+        prompt, session, n_notes = self._compose(thread_id, text)
         result = {"reply": None, "session_id": session}
         texts = []
 
@@ -508,19 +583,7 @@ class SubscriptionBrain:
                                    or "no reply from subscription")
 
         reply = result["reply"]
-        with _lock:
-            state = _load_state()
-            th = state.setdefault("threads", {}).setdefault(thread_id, {})
-            th["session_id"] = result["session_id"]
-            th["session_day"] = today
-            th["unsynced"] = []          # the gap is absorbed — clear only on success
-            # Drop only the notes this turn carried; one the engine sent mid-turn waits.
-            th["notes"] = th.get("notes", [])[len(notes):]
-            mirror = th.setdefault("messages", [])
-            mirror.extend([_mirror_entry("human", text), _mirror_entry("ai", reply)])
-            th["messages"] = mirror[-MIRROR_MAX:]
-            _save_state(state)
-        _remember(text, reply)
+        self._keep(thread_id, text, reply, result["session_id"], n_notes)
         return reply
 
     @staticmethod
@@ -539,15 +602,6 @@ class SubscriptionBrain:
             pass
 
     # ---- LangGraph-compatible surface -------------------------------------------
-
-    @staticmethod
-    def _thread_of(config) -> str:
-        return ((config or {}).get("configurable", {}) or {}).get("thread_id", "default")
-
-    @staticmethod
-    def _text_of(payload) -> str:
-        msgs = (payload or {}).get("messages", [])
-        return getattr(msgs[-1], "content", "") if msgs else ""
 
     @staticmethod
     def _bridged_payload(text: str, ctx: str):
@@ -615,32 +669,3 @@ class SubscriptionBrain:
                 AIMessage(content="", tool_calls=[{"name": name, "args": {},
                                                    "id": f"note-{name}"}])]}}
         yield {"agent": {"messages": [AIMessage(content=reply)]}}
-
-    def get_state(self, config):
-        with _lock:
-            mirror = _load_state().get("threads", {}) \
-                .get(self._thread_of(config), {}).get("messages", [])
-        msgs = [HumanMessage(content=m["content"]) if m.get("type") == "human"
-                else AIMessage(content=m["content"]) for m in mirror]
-        return SimpleNamespace(values={"messages": msgs})
-
-    def update_state(self, config, update):
-        entries = []
-        for m in (update or {}).get("messages", []):
-            kind = "human" if isinstance(m, HumanMessage) else "ai"
-            entries.append(_mirror_entry(kind, getattr(m, "content", "") or ""))
-        if not entries:
-            return
-        with _lock:
-            state = _load_state()
-            th = state.setdefault("threads", {}).setdefault(self._thread_of(config), {})
-            th["messages"] = (th.get("messages", []) + entries)[-MIRROR_MAX:]
-            if all(e["type"] == "ai" for e in entries):
-                # An engine message (no human turn): the live session hasn't seen it, so
-                # it rides into the next turn's prompt (_run_turn).
-                th["notes"] = (th.get("notes", []) + entries)[-8:]
-            _save_state(state)
-        # A fallback or quick-path exchange is still a conversation worth remembering.
-        for said, answered in zip(entries, entries[1:]):
-            if said["type"] == "human" and answered["type"] == "ai":
-                _remember(said["content"], answered["content"])

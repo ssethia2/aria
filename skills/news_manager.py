@@ -117,7 +117,7 @@ def generate_news_brief():
         return None
         
     print("Synthesizing the news... (This may take a moment)")
-    from llm_router import get_llm, reply_text
+    from llm_router import get_llm, parse_json, reply_text
     try:
         llm = get_llm(temperature=0, tier="daily")
     except Exception as e:
@@ -165,8 +165,7 @@ def generate_news_brief():
     response = chain.invoke({"newsletter_data": formatted_data})
     
     try:
-        cleaned_response = reply_text(response).strip().strip('```json').strip('```')
-        brief_topics = json.loads(cleaned_response)
+        brief_topics = parse_json(reply_text(response))
         print(f"✅ Generated brief with {len(brief_topics)} topics.")
         return brief_topics
     except json.JSONDecodeError:

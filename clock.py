@@ -9,6 +9,7 @@ said the user is instead: the user's profile's 'timezone', saved whenever the us
 import os
 import re
 import time
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 
@@ -31,6 +32,19 @@ def quiet_hours():
     if raw and not hours:
         print(f"[clock] QUIET_HOURS={raw!r} isn't like 23-8; using 23-8")
     return hours or QUIET_HOURS
+
+
+def days_around(now: datetime = None, back: int = 7, ahead: int = 21) -> str:
+    """Every day from last week to three weeks out with its weekday and how far off it is, for
+    a model that gets both wrong when it works them out itself."""
+    now = now or datetime.now()
+    near = {-1: "yesterday", 0: "TODAY", 1: "tomorrow"}
+
+    def line(n):
+        far = near.get(n) or (f"in {n} days" if n > 0 else f"{-n} days ago")
+        return f"{now + timedelta(days=n):%a %Y-%m-%d} {far}"
+    return ("The days around today. Read weekdays, dates and \"in N days\" off this list, never "
+            "work them out: " + "; ".join(line(n) for n in range(-back, ahead + 1)) + ".")
 
 
 def hosted() -> bool:

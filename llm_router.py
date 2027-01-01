@@ -12,6 +12,10 @@ tiers, each an ordered chain that falls through on error/rate-limit (LangChain
   light    : Haiku 5.5 -> backup                (high-frequency screening + the chat
              fast-path: cheap, reliable Haiku)
 
+With ARIA_MODEL set (tinfoil/deepseek-v4-1-flash), that open model does all of it, chat
+included, with a second sealed model behind it and neither Claude nor Gemini anywhere in the
+chain (one_model; ADR 0018).
+
 The backup is an open model on sealed hardware (Tinfoil) when TINFOIL_API_KEY is set, and
 Gemini's free tier when it isn't (_backup; ADR 0016).
 
@@ -106,6 +110,15 @@ class _SealedTransport(httpx.BaseTransport):
             headers=headers, content=request.read()), stream=True)
 
 
+def sealed_models() -> set:
+    """The ids of the models Tinfoil offers now, asked over the checked connection."""
+    with httpx.Client(transport=_SealedTransport(), timeout=30) as client:
+        answer = client.get(f"{SEALED_URL}/models",
+                            headers={"Authorization": f"Bearer {os.getenv('TINFOIL_API_KEY')}"})
+        answer.raise_for_status()
+        return {m["id"] for m in answer.json()["data"]}
+
+
 def _refuse_async():
     """ChatOpenAI opens a second, unchecked connection for async calls. Nothing here makes
     one, and nothing may by accident."""
@@ -115,8 +128,9 @@ def _refuse_async():
 
 
 def _open_model(model, t):
-    """An open-weight model, by name: what the evals ask for (--on), the trial beside the
-    background judges (shadow.py), and the last resort when Claude is down (_backup).
+    """An open-weight model, by name: the one that does everything when ARIA_MODEL names it,
+    the trial beside the background judges (trial.py), and the last resort when Claude is
+    down (_backup).
 
     "tinfoil/gpt-oss-120b" runs on Tinfoil, inside hardware its operator can't read, over a
     connection that checks this first (_sealed_connection; ADR 0016).
@@ -140,6 +154,32 @@ def _open_model(model, t):
     return ChatOpenAI(model=model, api_key=key, base_url="https://openrouter.ai/api/v1",
                       temperature=t, max_tokens=16000, timeout=180,
                       extra_body={"provider": {"zdr": True, "data_collection": "deny"}})
+
+
+def one_model():
+    """The open model that does all of Aria's work (ARIA_MODEL), or None when Claude does."""
+    return os.getenv("ARIA_MODEL", "").strip() or None
+
+
+SECOND_MODEL = "tinfoil/gemma4-31b"     # the best of the others on the evals that also sees
+
+
+def _one_model_chain():
+    """ARIA_MODEL, then a second open model for when that one is down or retired. It is never
+    Claude or Gemini: whoever sets ARIA_MODEL chose where their mail goes, and an outage
+    doesn't change that. ARIA_BACKUP_MODEL names another second, or "none"."""
+    second = os.getenv("ARIA_BACKUP_MODEL", "").strip() or SECOND_MODEL
+    names = [one_model()] + ([second] if second.lower() not in ("none", one_model()) else [])
+    return [(name, lambda t, n=name: _open_model(n, t)) for name in names]
+
+
+def with_days(prompt: str) -> str:
+    """A background question with the days around today spelled out, for an open model: they
+    count weekdays wrong ("Monday" for a Tuesday in 4 of 20 messages). Claude's is unchanged."""
+    if not one_model():
+        return prompt
+    import clock
+    return f"{clock.days_around()}\n\n{prompt}"
 
 
 def _backup(t):
@@ -317,6 +357,19 @@ def reply_text(response) -> str:
     return content or ""
 
 
+def parse_json(text: str):
+    """The first JSON array or object in a model's reply, whatever it put around it: ```json
+    fences, a sentence before, a second thought after. Raises json.JSONDecodeError if none."""
+    decoder, failed = json.JSONDecoder(), None
+    for i, ch in enumerate(text or ""):
+        if ch in "[{":
+            try:
+                return decoder.raw_decode(text[i:])[0]
+            except json.JSONDecodeError as e:
+                failed = failed or e
+    raise failed or json.JSONDecodeError("no JSON found", text or "", 0)
+
+
 def get_llm(temperature=0, tier="standard", model=None):
     """Return a tiered ChatModel with built-in fallbacks. See module docstring for tiers.
     Carries a cost-tracking callback so every call's token usage is recorded (cost_tracker).
@@ -327,7 +380,7 @@ def get_llm(temperature=0, tier="standard", model=None):
     else:
         if tier == "daily" and not _on_subscription():
             tier = "standard"
-        specs = TIERS.get(tier, TIERS["standard"])
+        specs = _one_model_chain() if one_model() else TIERS.get(tier, TIERS["standard"])
         chain = []
         for name, factory in specs:
             chain.append((name, lambda t=temperature, f=factory: f(t)))

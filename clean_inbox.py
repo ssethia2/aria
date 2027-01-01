@@ -2,7 +2,8 @@
 
 Pages through the entire INBOX in batches and labels junk "To Be Deleted" for
 manual review — it never permanently deletes. Pins Gemini Flash directly (not the
-router) for cost on large batches. Run: `python3 clean_inbox.py`.
+router) for cost on large batches, unless ARIA_MODEL names the model for everything.
+Run: `python3 clean_inbox.py`.
 """
 import os
 import sys
@@ -67,7 +68,9 @@ def main():
         
     try:
         # Using Gemini 2.5 Flash as it is extremely fast and cost-effective for large batches
-        llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
+        from llm_router import get_llm, one_model
+        llm = (get_llm(temperature=0, tier="light") if one_model()
+               else ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0))
     except Exception as e:
         print(f"Failed to intialize LLM. Error: {e}")
         return
@@ -123,8 +126,8 @@ def main():
                 "profile_data": profile_text
             })
             
-            cleaned_response = response.content.strip().strip('```json').strip('```')
-            classifications = json.loads(cleaned_response)
+            from llm_router import parse_json, reply_text
+            classifications = parse_json(reply_text(response))
             
             for item in classifications:
                 email_info = next((e for e in emails if e['id'] == item['id']), None)

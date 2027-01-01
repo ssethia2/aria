@@ -6,6 +6,7 @@ Run: python3 -m unittest discover tests
 import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -520,6 +521,36 @@ class TestEmailDigestMonitor(TempStateMixin, unittest.TestCase):
         # No fabricated deadline: the sender set none, so we track it UNDATED
         # ("I was making up due dates" — never again).
         self.assertIsNone(add.call_args.kwargs.get('due_date'))
+
+    def test_mail_no_model_read_is_read_at_the_next_check(self):
+        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 12, 0))
+        down, began = MagicMock(), time.time() - 1800
+        down.invoke.side_effect = RuntimeError("host is down")
+        state = {"last_check_ts": began, "seen_ids": ["m0"]}
+        service = self._service(['m1'])
+        with patch('skills.email_manager.get_gmail_service', return_value=service), \
+             patch('skills.commitment_manager.add', return_value=7) as add:
+            with patch.object(engine, '_get_llm', return_value=down), \
+                    self.assertRaises(RuntimeError):
+                mon.check(state)
+            self.assertEqual((state["last_check_ts"], state["seen_ids"]), (began, ["m0"]))
+            with patch.object(engine, '_get_llm', return_value=self._llm(
+                    '[{"id": "m1", "reason": "Theo awaits a reply", "needs_reply": true}]')):
+                mon.check(state)
+        add.assert_called_once()
+        self.assertIn("m1", state["seen_ids"])
+
+    def test_down_half_a_day_she_says_what_she_has_not_read_and_moves_on(self):
+        mon = EmailDigestMonitor(now_fn=lambda: datetime(2026, 6, 10, 12, 0))
+        down = MagicMock()
+        down.invoke.side_effect = RuntimeError("host is down")
+        state = {"last_check_ts": time.time() - 13 * 3600}
+        with patch('skills.email_manager.get_gmail_service', return_value=self._service(['m1'])), \
+             patch.object(engine, '_get_llm', return_value=down):
+            out = mon.check(state)
+        self.assertEqual(len(out), 1)
+        self.assertIn("haven't read 1 of your emails: “Trip plans?”", out[0].text)
+        self.assertIn("m1", state["seen_ids"])
 
     def test_noreply_sender_never_tracked_as_reply_owed(self):
         # PNC/Expedia/FIFA-style automated mail: flag-worthy, but you can't owe a

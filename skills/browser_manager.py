@@ -101,13 +101,12 @@ def _is_forbidden(label: str) -> bool:
 
 
 def _parse_action(content) -> dict:
-    if isinstance(content, list):
-        content = next((b['text'] for b in content
-                        if isinstance(b, dict) and b.get('type') == 'text'), str(content))
-    m = re.search(r'\{.*\}', content, re.DOTALL)
-    if not m:
-        raise ValueError(f"no JSON action in: {content[:200]}")
-    return json.loads(m.group(0))
+    from llm_router import parse_json, reply_text
+    text = reply_text(content)
+    action = parse_json(text)
+    if not isinstance(action, dict):
+        raise ValueError(f"no JSON action in: {text[:200]}")
+    return action
 
 
 def _drive(page, task: str, facts: str, llm) -> str:

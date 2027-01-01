@@ -69,17 +69,23 @@ Roles the user passed on before, and why (learn from these; a role with the same
 The posting:
 {posting}
 
-Score the fit from 1 to 5:
+First list every gap between this posting and what the user is looking for: function, level,
+domain, place, work arrangement, pay, and any experience it requires that the user doesn't say
+they have. A soft gap is one the user would shrug off; a hard one they would have to bend on.
+Then score the fit from 1 to 5:
 5 = squarely what the user asked for: function, level, domain and place all match
-4 = a strong match with one soft gap
-3 = plausible, but with a real gap the user would have to bend on
+4 = a strong match: nothing but soft gaps
+3 = plausible, but with a hard gap
 2 = mostly not what the user wants
 1 = not a fit, or it hits something the user rules out
-Judge only from what the posting says; never invent details about the company or role. A
-place or work arrangement the user rules out caps the score at 2.
+Only a 4 or a 5 is sent to the user, and few postings earn one. Judge only from what the posting
+says; never invent details about the company or role. Something the user cares about that it
+doesn't mention isn't a gap: say so in the concern. A place or work arrangement the user rules
+out caps the score at 2.
 
 Return ONLY JSON:
-{{"fit": <1-5>, "why": "<one plain sentence: what about this role matches what the user wants>",
+{{"gaps": ["<gap, soft or hard>", ...], "fit": <1-5>,
+"why": "<one plain sentence: what about this role matches what the user wants>",
 "concern": "<the main gap or catch, in a few words, or empty>"}}"""
 
 _run_lock = threading.Lock()

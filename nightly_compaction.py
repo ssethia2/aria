@@ -6,7 +6,7 @@ embeds them into ChromaDB, then wipes both. See docs/adr/0002 and 0008.
 import datetime
 import os
 from memory import SCRATCHPAD_PATH, CONVERSATION_PATH, fact_lines, load_exchanges, store_facts
-from llm_router import get_llm
+from llm_router import get_llm, with_days
 from langchain_core.messages import HumanMessage, SystemMessage
 
 CONVERSATION_CHARS = 60000      # newest exchanges first if a day runs long
@@ -86,7 +86,7 @@ Conversations:
     """
     
     try:
-        response = llm.invoke([SystemMessage(content="You extract clear semantic facts from raw notes."), HumanMessage(content=prompt)])
+        response = llm.invoke([SystemMessage(content="You extract clear semantic facts from raw notes."), HumanMessage(content=with_days(prompt))])
         content = response.content
         if isinstance(content, list):
             content = next((block['text'] for block in content if isinstance(block, dict) and block.get('type') == 'text'), str(content))

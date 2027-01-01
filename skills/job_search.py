@@ -47,7 +47,11 @@ def watch_companies(add: Optional[List[str]] = None, stop: Optional[List[str]] =
 def find_roles_now() -> str:
     """Look for roles that fit right now, instead of waiting for the scout's daily
     message: searches for companies, reads their boards and judges what's new. Takes a
-    minute or two. Returns the roles that fit, with ids like R12."""
+    minute or two. Returns the roles that fit, with ids like R12. Only once the user has said
+    where they'd work (a city, remote, or anywhere): until then ask, don't search."""
+    if jobs.ready() and not jobs.get_search().get('where'):
+        return ("Not searched: they haven't said where they'd work. Ask them (a city, remote, or "
+                "anywhere), save it with set_job_search, then look.")
     result = jobs.run(discover_boards=True, fit_limit=8)
     if result.get('busy'):
         return "Already looking; the roles that fit come in the daily message, or ask again in a few minutes."

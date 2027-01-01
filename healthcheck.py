@@ -50,14 +50,34 @@ def _configured(name) -> bool:
 
 
 def check_secrets():
-    missing = [k for k in ('TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY') if not _configured(k)]
+    from llm_router import one_model
+    alone = one_model()
+    model_key = ('ANTHROPIC_API_KEY' if not alone else
+                 'TINFOIL_API_KEY' if alone.startswith('tinfoil/') else 'OPENROUTER_API_KEY')
+    missing = [k for k in ('TELEGRAM_BOT_TOKEN', model_key) if not _configured(k)]
     if missing:
         return FAIL, f"missing: {', '.join(missing)}"
-    if not (os.getenv('TINFOIL_API_KEY') or os.getenv('GEMINI_API_KEY')):
+    if not alone and not (os.getenv('TINFOIL_API_KEY') or os.getenv('GEMINI_API_KEY')):
         return WARN, "no backup model — set TINFOIL_API_KEY (private) or GEMINI_API_KEY"
     if not os.getenv('TELEGRAM_ALLOWED_CHAT_ID'):
         return WARN, "no allowlist — bot is in setup mode, won't answer"
     return OK, "core secrets present"
+
+
+def check_model():
+    """When one sealed model does everything there is no Claude behind it, so ask its host,
+    over the checked connection, whether it is up and still has the model. Free."""
+    from llm_router import one_model, sealed_models
+    name = one_model()
+    if not (name or '').startswith('tinfoil/'):
+        return OK, name or "Claude"
+    try:
+        offered = sealed_models()
+    except Exception as e:
+        return FAIL, f"can't reach Tinfoil, which runs {name}: {type(e).__name__}: {str(e)[:120]}"
+    if name.split('/', 1)[1] not in offered:
+        return FAIL, f"Tinfoil no longer offers {name}: set ARIA_MODEL to another"
+    return OK, f"{name}, on hardware that proved what it runs"
 
 
 def check_email():
@@ -151,6 +171,7 @@ def check_disk():
 
 _CHECKS = [
     ("secrets", check_secrets),
+    ("model", check_model),
     ("email", check_email),
     ("memory", check_memory),
     ("databases", check_databases),

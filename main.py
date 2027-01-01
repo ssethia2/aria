@@ -69,11 +69,26 @@ def deliver(telegram_md: str, email_md: str) -> list:
 def main():
     print("Welcome to your Personal Assistant.")
 
-    classifications, raw_emails = run_email_summary()
-    news_briefing = generate_news_brief()
+    # Each part on its own: with the model down, the calendar and what's due still go out.
+    missing = []
+    try:
+        classifications, raw_emails = run_email_summary()
+    except Exception:
+        traceback.print_exc()
+        classifications, raw_emails = [], []
+        missing.append("email")
+    try:
+        news_briefing = generate_news_brief()
+    except Exception:
+        traceback.print_exc()
+        news_briefing = None
+        missing.append("newsletters")
     # Agenda: the next 24 hours of calendar (a call at 1am is tonight's problem, not
     # tomorrow's), then due/overdue commitments, then the week ahead.
     reminders = []
+    if missing:
+        reminders.append({'task': f"⚠️ I couldn't go through your {' or '.join(missing)} this "
+                                  f"morning: my model didn't answer."})
     try:
         from skills.google_calendar import fetch_events
         for line in (fetch_events(hours=24) or []):

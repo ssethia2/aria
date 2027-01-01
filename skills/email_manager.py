@@ -543,7 +543,7 @@ def run_email_summary():
         return [], []
     # Get the LLM from our unified router
     print("Initializing LLM Router...")
-    from llm_router import get_llm, reply_text
+    from llm_router import get_llm, parse_json, reply_text, with_days
     try:
         llm = get_llm(temperature=0, tier="daily")
     except Exception as e:
@@ -608,14 +608,12 @@ def run_email_summary():
         "email_data": json.dumps(judged, indent=2),
         "profile_data": profile_text,
         "rules": render_for_prompt() or "(none)",
-        "guide": situation.MAIL_GUIDE,
+        "guide": with_days(situation.MAIL_GUIDE),
         **motion,
     })
 
     try:
-        # Clean potential markdown from output
-        cleaned_response = reply_text(response).strip().strip('```json').strip('```')
-        classifications = json.loads(cleaned_response)
+        classifications = parse_json(reply_text(response))
 
         # Auto-labelling needs the Gmail API; in IMAP/app-password mode we triage
         # and report but don't move messages (no label step).

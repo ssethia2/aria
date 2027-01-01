@@ -310,13 +310,24 @@ class TestSandbox(unittest.TestCase):
 
 class TestOnAnOpenModel(unittest.TestCase):
     def test_the_open_model_answers_the_judge(self):
-        with patch("llm_router.get_llm", return_value="open") as get, \
-                patch("engine.ask", return_value="[]") as ask:
+        import llm_router
+        asked = []
+
+        def ask(*a, **kw):
+            asked.append([name for name, _ in llm_router._one_model_chain()])
+            return "[]"
+        with patch("engine.ask", side_effect=ask):
             r = H.run_judge_scenario({"judge": "email-screen", "fields": {}, "expect": {}},
                                            date(2026, 12, 3), open_model="qwen/x")
-        self.assertEqual(get.call_args.kwargs["model"], "qwen/x")
-        self.assertEqual(ask.call_args.kwargs["llm"], "open")
+        self.assertEqual(asked, [["qwen/x"]])       # and no second model to answer for it
         self.assertEqual(r["turns"][0]["served_by"], "qwen/x")
+
+    def test_claude_grades_whatever_she_runs_on(self):
+        import llm_router
+        with H.running_on("tinfoil/x"), patch("llm_router.get_llm",
+                                              side_effect=lambda **kw: llm_router.one_model()):
+            self.assertIsNone(H._grader("standard"))
+            self.assertEqual(llm_router.one_model(), "tinfoil/x")
 
     def test_real_mail_never_goes_with_it(self):
         with patch.dict("os.environ", {"OPENROUTER_API_KEY": "k"}), patch("sys.stderr"):
@@ -337,16 +348,18 @@ class TestOnAnOpenModel(unittest.TestCase):
                 seen.append(messages)
                 return super()._generate(messages, *a, **kw)
 
-        def get(*a, model=None, **kw):
-            assert model == "tinfoil/x", "something else was asked to answer"
+        def get(*a, **kw):
+            import llm_router
+            assert llm_router.one_model() == "tinfoil/x", "something else was asked to answer"
             return Fake(messages=iter([AIMessage("Hi!")]))
         sc = {"id": "hello", "area": "t", "turns": [{"user": "hello", "expect": {}}]}
         with patch("agent_core.get_llm", side_effect=get), \
                 patch.dict("os.environ", {"ARIA_BRAIN": "subscription"}):
-            r = H.run_scenario(sc, "env", 0, date(2026, 12, 3), open_model="tinfoil/x")
+            r = H.run_scenario(sc, "env", 0, date(2026, 12, 3), open_model="tinfoil/x",
+                               use_quick=False)
         self.assertEqual((r["brain"], r["turns"][0]["reply"]), ("tinfoil/x", "Hi!"))
         self.assertIsInstance(seen[0][0].content, str)      # no Anthropic cache markers
-        self.assertIn(f"{date.today():%A %Y-%m-%d}, ", seen[0][0].content)   # the days, spelled out
+        self.assertIn(f"{date.today():%a %Y-%m-%d} TODAY", seen[0][-1].content)  # days spelled out
 
 
 class TestRegressionHistory(unittest.TestCase):
